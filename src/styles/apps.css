@@ -123,26 +123,112 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
   background-image: repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 38px), repeating-linear-gradient(90deg, #808080 0 1px, transparent 1px 9.5px);
   background-size: 100% 6px, 100% 3px; background-position: 40px 100%, 40px 100%; background-repeat: no-repeat;
 }
-/* ---- Notes (/n/<slug>, docs/NOTES.md): a published Obsidian note on the same paper ---- */
-.note { overflow-wrap: anywhere; }
-.note img { display: block; max-height: 80vh; width: auto; margin: 1em auto; }
-.note blockquote { margin: 1em 0; padding: 0 0 0 14px; border-left: 3px solid #808080; }
-.note pre { overflow-x: auto; padding: 8px 10px; background: #fff; box-shadow: var(--sunken); white-space: pre; }
-.note :not(pre) > code { padding: 0 2px; background: #e8e8e8; }
-.note table { border-collapse: collapse; margin: 1em 0; display: block; overflow-x: auto; }
-.note th, .note td { border: 1px solid #808080; padding: 3px 8px; text-align: left; vertical-align: top; }
-.note th { background: #c0c0c0; }
-.note mark { background: #ffff00; color: inherit; }
-/* 98.css hides real checkboxes behind their labels; a task list has none, so draw the box. */
-.note li > input[type="checkbox"] { position: static; opacity: 1; appearance: none; width: 13px; height: 13px; margin: 0 6px 0 -19px; vertical-align: -1px; background: #fff; box-shadow: var(--sunken); pointer-events: none; }
-.note li > input[type="checkbox"]:checked { background: #fff url("data:image/svg+xml;charset=utf-8,%3Csvg width='7' height='7' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M7 0H6v1H5v1H4v1H3v1H2V3H1V2H0v3h1v1h1v1h1V6h1V5h1V4h1V3h1V0z'/%3E%3C/svg%3E") center / 7px 7px no-repeat; }
-.note li:has(> input[type="checkbox"]) { list-style: none; }
-.note .callout { padding: 6px 12px; border: 1px solid #808080; border-left-width: 4px; background: #ffffe1; }
-.note .callout-title { margin: 0.2em 0 0.4em; font-weight: bold; }
-.note .callout[data-callout="warning"], .note .callout[data-callout="caution"], .note .callout[data-callout="danger"], .note .callout[data-callout="error"] { background: #fff0f0; border-color: #800000; }
-.note .callout[data-callout="tip"], .note .callout[data-callout="success"], .note .callout[data-callout="check"] { background: #f0fff0; border-color: #008000; }
-.note .footnotes { margin-top: 2em; font-size: 0.9em; }
-.note .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* ---- Notes (/n/<slug>, docs/NOTES.md): WordPad, Windows 98 ----
+   The window is WordPad's: Standard toolbar, Format bar, an inch ruler and a
+   white page with the text wrapped to the ruler (6 inches). The note reads as
+   a document typed with Word 97's Normal template: Times New Roman 12 pt, Arial
+   headings, Word's hyperlink blue, highlighter yellow and plain grid tables.
+   One inch is 96 CSS pixels, as on a 98 screen; --wp-gutter is where the
+   ruler's 0 and the text both start. */
+.app-window[data-app="notes"] { --wp-inch: 96px; --wp-gutter: 12px; --wp-column: calc(var(--wp-inch) * 6); }
+.wordpad-page { background: #fff; }
+
+/* Toolbars: Standard (small icon buttons), Format, ruler, each on its own row. */
+.wp-bars { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.wp-standard { display: flex; align-items: center; gap: 0; }
+.wp-tool { min-width: 23px; width: 23px; height: 22px; padding: 0; }
+.wp-tool:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+.wp-format { padding-top: 2px; box-shadow: inset 0 1px var(--shadow), inset 0 2px var(--hi); }
+.wp-format .tool-sep { align-self: stretch; height: 20px; }
+.fake-select.mid { min-width: 92px; }
+.fake-btn.bullets { background: radial-gradient(circle, #000 1px, transparent 1.5px) 3px 4px / 4px 4px no-repeat, radial-gradient(circle, #000 1px, transparent 1.5px) 3px 9px / 4px 4px no-repeat, radial-gradient(circle, #000 1px, transparent 1.5px) 3px 14px / 4px 4px no-repeat, linear-gradient(#000 0 0) 9px 6px / 9px 1px no-repeat, linear-gradient(#000 0 0) 9px 11px / 9px 1px no-repeat, linear-gradient(#000 0 0) 9px 16px / 9px 1px no-repeat; }
+
+/* The ruler: grey margins, a white band the width of the text, eighth-inch
+   ticks, longer half-inch ones, numbered inches, and the indent markers at
+   both ends. The band starts where the text does: --wp-gutter in from the
+   window's inner edge, as the page's text is. */
+.wp-ruler { position: relative; height: 17px; margin: 1px 0 1px; background: var(--face, #c0c0c0); box-shadow: inset 0 -1px var(--shadow); overflow: hidden; }
+.wp-ruler-text {
+  position: absolute; top: 2px; bottom: 3px; left: var(--wp-gutter); width: var(--wp-column);
+  background-color: #fff; box-shadow: inset 1px 1px var(--shadow), inset -1px -1px var(--hi);
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 calc(var(--wp-inch) / 2 - 1px), #000 calc(var(--wp-inch) / 2 - 1px) calc(var(--wp-inch) / 2)),
+    repeating-linear-gradient(90deg, transparent 0 calc(var(--wp-inch) / 8 - 1px), #000 calc(var(--wp-inch) / 8 - 1px) calc(var(--wp-inch) / 8));
+  background-size: 100% 5px, 100% 2px;
+  background-position: 0 6px, 0 7px;
+  background-repeat: no-repeat;
+}
+.wp-inch { position: absolute; top: -1px; left: calc(var(--wp-inch) * var(--n)); transform: translateX(-50%); padding: 0 1px; background: #fff; font: 11px/12px var(--ui-font); color: #000; -webkit-font-smoothing: none; }
+.wp-indent { position: absolute; bottom: -1px; width: 9px; height: 6px; background: linear-gradient(to top left, transparent 50%, #000 50% 60%, #c0c0c0 60%) left / 50% 100% no-repeat, linear-gradient(to top right, transparent 50%, #000 50% 60%, #c0c0c0 60%) right / 50% 100% no-repeat; }
+.wp-indent-left { left: -4px; }
+.wp-indent-right { right: -5px; }
+
+/* The page: Word 97's Normal template, wrapped to the ruler. */
+.wordpad {
+  box-sizing: border-box; max-width: calc(var(--wp-column) + var(--wp-gutter) * 2); margin: 0; padding: 10px var(--wp-gutter) 48px;
+  font: 16px/1.35 "Times New Roman", Times, "SimSun", "Songti SC", serif; color: #000; background: #fff;
+  overflow-wrap: break-word;
+}
+.wordpad ::selection { background: #000080; color: #fff; }
+.wordpad p { margin: 0 0 1em; }
+.wordpad :is(h1, h2, h3) { font-family: Arial, Helvetica, "SimHei", "Heiti SC", sans-serif; font-weight: bold; line-height: 1.2; }
+.wordpad h1 { font-size: 21px; margin: 18px 0 9px; }
+.wordpad h2 { font-size: 19px; font-style: italic; margin: 16px 0 8px; }
+.wordpad h3 { font-size: 17px; margin: 16px 0 8px; }
+.wordpad :is(h4, h5, h6) { font: bold 16px/1.35 "Times New Roman", Times, "SimSun", serif; margin: 16px 0 4px; }
+/* The note's opening heading is Word's Title style: centred, a little apart. */
+.wordpad [data-note-body] > h1:first-child { margin: 6px 0 21px; text-align: center; }
+.wordpad a { color: #0000ff; text-decoration: underline; }
+.wordpad a:visited { color: #800080; }
+.wordpad a:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
+.wordpad mark { background: #ffff00; color: #000; }
+.wordpad :is(ul, ol) { margin: 0 0 1em; padding-left: 24px; }
+.wordpad li > :is(ul, ol) { margin-bottom: 0; }
+.wordpad li > p { margin-bottom: 0.4em; }
+/* Quotations: Word's Block Text, half an inch in from both sides. */
+.wordpad blockquote { margin: 0 calc(var(--wp-inch) / 2) 1em; padding: 0; }
+.wordpad img { display: block; max-width: 100%; max-height: 80vh; width: auto; height: auto; margin: 0 0 1em; }
+.wordpad hr { margin: 1em 0; }
+
+/* Code: Courier New, as WordPad would show it; blocks in a sunken text box. */
+.wordpad :is(code, kbd, samp) { font: 14px/1.35 "Courier New", Courier, monospace; }
+.wordpad pre { margin: 0 0 1em; padding: 8px 10px; overflow-x: auto; white-space: pre; background: #fff; box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a; }
+.wordpad pre code { font-size: 13px; }
+
+/* Tables: Word's plain grid, not 98.css's list view. */
+.wordpad table { display: block; max-width: 100%; overflow-x: auto; margin: 0 0 1em; border-collapse: collapse; white-space: normal; background: transparent; font: inherit; }
+.wordpad :is(th, td) { height: auto; padding: 1px 7px; border: 1px solid #000; text-align: left; vertical-align: top; }
+.wordpad table > thead > tr > * { position: static; height: auto; background: transparent; box-shadow: none; font-weight: bold; padding: 1px 7px; }
+.wordpad table > tbody > tr > * { height: auto; padding: 1px 7px; }
+
+/* Task lists: a Windows 98 check box (98.css hides real ones behind labels). */
+.wordpad li:has(> input[type="checkbox"]) { list-style: none; }
+.wordpad li > input[type="checkbox"] { position: static; opacity: 1; appearance: none; width: 13px; height: 13px; margin: 0 6px 0 -19px; vertical-align: -1px; background: #fff; box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a; pointer-events: none; }
+.wordpad li > input[type="checkbox"]:checked { background: #fff url("data:image/svg+xml;charset=utf-8,%3Csvg width='7' height='7' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M7 0H6v1H5v1H4v1H3v1H2V3H1V2H0v3h1v1h1v1h1V6h1V5h1V4h1V3h1V0z'/%3E%3C/svg%3E") center / 7px 7px no-repeat; }
+
+/* Callouts: a Windows 98 group box. The title sits on the etched frame in the
+   system font; the system icon stands beside the text, as in a message box. */
+.wordpad blockquote.callout { position: relative; margin: 18px 0 1em; padding: 16px 14px 4px 58px; border: 2px solid transparent; border-image: url("data:image/svg+xml;charset=utf-8,%3Csvg width='5' height='5' fill='gray' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M0 0h5v5H0V2h2v1h1V2H0' fill='%23fff'/%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M0 0h4v4H0V1h1v2h2V1H0'/%3E%3C/svg%3E") 2; }
+.wordpad .callout-title { position: absolute; top: -9px; left: 8px; margin: 0; padding: 0 3px; background: #fff; font: 11px/16px var(--ui-font); color: #000; }
+.wordpad .callout-icon { position: absolute; top: 14px; left: 14px; }
+.wordpad .callout > :last-child { margin-bottom: 0.8em; }
+
+/* Footnotes: Word's two-inch separator line, then the notes in 10 pt. */
+.wordpad .footnotes { margin-top: 2em; padding-top: 8px; font-size: 13px; background: linear-gradient(#000 0 0) 0 0 / calc(var(--wp-inch) * 2) 1px no-repeat; }
+.wordpad .footnotes ol { padding-left: 20px; }
+.wordpad .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wordpad .data-footnote-backref { font-size: 0; text-decoration: none; }
+.wordpad .data-footnote-backref::after { content: "^"; font-size: 13px; }
+.wordpad sup { line-height: 0; }
+
+@media (max-width: 700px) {
+  .app-window[data-app="notes"] { --wp-gutter: 14px; }
+  .wp-format, .wp-ruler { display: none; }
+  .wordpad blockquote { margin-left: 24px; margin-right: 0; }
+  .wordpad blockquote.callout { margin-left: 0; padding-left: 52px; }
+  .wordpad .callout-icon { left: 10px; }
+}
+
 @media (max-width: 700px) {
   .paper { margin: 0; padding: 18px 16px 32px; box-shadow: none; }
   .format-bar { display: none; }

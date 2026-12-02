@@ -233,12 +233,24 @@ export function render(markdown: string): string {
   return html.replace(/<img /g, '<img loading="lazy" decoding="async" ');
 }
 
-/** > [!type] Title → a titled box. micromark has already escaped the title. */
+/** Obsidian's callout types → the system icon a Windows 98 message box would show. */
+const CALLOUT_ICON: Record<string, string> = {
+  warning: 'warning', caution: 'warning', attention: 'warning',
+  danger: 'error', error: 'error', bug: 'error', failure: 'error', fail: 'error', missing: 'error',
+  question: 'question', help: 'question', faq: 'question',
+};
+
+/**
+ * > [!type] Title → a Windows 98 group box: the title on its etched frame and
+ * the system icon beside the text, as in a message box. micromark has already
+ * escaped the title.
+ */
 function callouts(html: string): string {
   return html.replace(/<blockquote>\n<p>\[!([A-Za-z][\w-]{0,30})\][+-]?(?:[ \t]+([^\n]*?))?(\n|<\/p>)/g, (_m, type: string, title: string | undefined, end: string) => {
     const kind = type.toLowerCase();
     const label = title?.trim() || kind.charAt(0).toUpperCase() + kind.slice(1);
-    return `<blockquote class="callout" data-callout="${kind}">\n<p class="callout-title">${label}</p>\n${end === '\n' ? '<p>' : ''}`;
+    const icon = CALLOUT_ICON[kind] ?? 'info';
+    return `<blockquote class="callout" data-callout="${kind}">\n<p class="callout-title">${label}</p><span class="ico ico-${icon} callout-icon" aria-hidden="true"></span>\n${end === '\n' ? '<p>' : ''}`;
   });
 }
 

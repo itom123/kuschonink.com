@@ -152,8 +152,10 @@ check('slug: no capitals, dots, double hyphens or ends', !['Abc', 'a.b.c', 'a--b
 // Rendering.
 {
   const html = render('> [!warning] Mind the gap\n> Trains are late.\n\n> [!note]\n> Plain.\n\n==bright== and `==code==`\n\n- [x] done\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nNote[^1].\n\n[^1]: Footnote.\n');
-  check('callout with a title', html.includes('<blockquote class="callout" data-callout="warning">\n<p class="callout-title">Mind the gap</p>\n<p>Trains are late.</p>'), html);
-  check('callout without a title', html.includes('<p class="callout-title">Note</p>'), html);
+  check('callout with a title and the warning icon', html.includes('<blockquote class="callout" data-callout="warning">\n<p class="callout-title">Mind the gap</p><span class="ico ico-warning callout-icon" aria-hidden="true"></span>\n<p>Trains are late.</p>'), html);
+  check('callout without a title: the information icon', html.includes('<p class="callout-title">Note</p><span class="ico ico-info callout-icon"'), html);
+  check('question callout', render('> [!faq] Why?\n> Because.').includes('ico-question'));
+  check('error callout', render('> [!danger]\n> Hot.').includes('ico-error'));
   check('highlight, not in code', html.includes('<mark>bright</mark>') && html.includes('<code>==code==</code>'), html);
   check('task list', /<input type="checkbox" disabled="" checked="" \/>/.test(html) || html.includes('checked'), html);
   check('table', html.includes('<table>') && html.includes('<td>1</td>'));
