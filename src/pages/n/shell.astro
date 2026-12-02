@@ -4,13 +4,35 @@
 // __KUS_NOTE_…__ placeholders; this address itself is never served (the
 // Worker answers /n/shell with the 404 page). Notes are unlisted, so the shell
 // says noindex; the Worker takes that out for a note sent with `listed: true`.
+//
+// The window is WordPad as Windows 98 shipped it: its menus, the Standard
+// toolbar (only Print works on a published note, the rest is greyed out), the
+// Format bar, an inch ruler and a white page wrapped to the ruler. The note
+// reads as a document typed with Word 97's Normal template (styles: .wordpad
+// in apps.css).
 import Desktop from '../../layouts/Desktop.astro';
 import Window from '../../components/desktop/Window.astro';
 import { site } from '../../lib/content';
+import { attr } from '../../lib/i18n';
 
 const TITLE = '__KUS_NOTE_TITLE__';
 const SLUG = '__KUS_NOTE_SLUG__';
 const seo = { title: `${TITLE} — ${site.name}`, titleZh: `${TITLE} — ${site.name}`, description: '__KUS_NOTE_DESCRIPTION__' };
+
+/** The Standard toolbar: [icon, English, Chinese, works on a published note]. null is a separator. */
+const STANDARD: ([string, string, string, boolean] | null)[] = [
+  ['tb-new', 'New', '新建', false],
+  ['tb-open', 'Open', '打开', false],
+  ['tb-save', 'Save', '保存', false],
+  null,
+  ['tb-print', 'Print', '打印', true],
+  null,
+  ['find', 'Find', '查找', false],
+  null,
+  ['tb-undo', 'Undo', '撤消', false],
+];
+/** Inch numbers on the ruler (the text is six inches wide). */
+const INCHES = [1, 2, 3, 4, 5];
 ---
 <Desktop seo={seo} noindex path={`/n/${SLUG}`}>
   <Window
@@ -19,26 +41,61 @@ const seo = { title: `${TITLE} — ${site.name}`, titleZh: `${TITLE} — ${site.
     title={{ en: `${TITLE} - WordPad`, zh: `${TITLE} - 写字板` }}
     variant="document"
     address={false}
-    bodyClass="paper-desk"
+    bodyClass="wordpad-page"
+    menus={['&File', '&Edit', '&View', '&Insert', 'F&ormat', '&Help']}
     status={[
       { en: 'For Help, press F1', zh: '按 F1 获取帮助' },
       { en: 'Updated __KUS_NOTE_DATE__', zh: '更新于 __KUS_NOTE_DATE_ZH__' },
     ]}
   >
-    <div class="format-bar" slot="toolbar" aria-hidden="true">
-      <span class="fake-select wide">Times New Roman</span>
-      <span class="fake-select">12</span>
-      <span class="fake-btn"><b>B</b></span>
-      <span class="fake-btn"><i>I</i></span>
-      <span class="fake-btn"><u>U</u></span>
-      <span class="tool-sep"></span>
-      <span class="fake-btn align-l"></span>
-      <span class="fake-btn align-c"></span>
-      <span class="fake-btn align-r"></span>
-      <div class="ruler"></div>
+    <div class="wp-bars" slot="toolbar">
+      <div class="wp-standard" data-js-only>
+        {STANDARD.map((t) =>
+          t === null ? (
+            <span class="tool-sep" aria-hidden="true"></span>
+          ) : (
+            <button
+              type="button"
+              class="tool wp-tool"
+              data-cmd={t[3] ? 'notes-print' : undefined}
+              disabled={!t[3]}
+              {...attr('title', { en: t[1], zh: t[2] })}
+              {...attr('aria-label', { en: t[1], zh: t[2] })}
+            ><span class={`ico ico16 ico-${t[0]}`} aria-hidden="true"></span></button>
+          ),
+        )}
+      </div>
+      <div class="format-bar wp-format" aria-hidden="true">
+        <span class="fake-select wide">Times New Roman</span>
+        <span class="fake-select">12</span>
+        <span class="fake-select mid">Western</span>
+        <span class="tool-sep"></span>
+        <span class="fake-btn"><b>B</b></span>
+        <span class="fake-btn"><i>I</i></span>
+        <span class="fake-btn"><u>U</u></span>
+        <span class="tool-sep"></span>
+        <span class="fake-btn align-l"></span>
+        <span class="fake-btn align-c"></span>
+        <span class="fake-btn align-r"></span>
+        <span class="tool-sep"></span>
+        <span class="fake-btn bullets"></span>
+      </div>
+      <div class="wp-ruler" aria-hidden="true">
+        <div class="wp-ruler-text">
+          {INCHES.map((n) => <span class="wp-inch" style={`--n:${n}`}>{n}</span>)}
+          <span class="wp-indent wp-indent-left"></span>
+          <span class="wp-indent wp-indent-right"></span>
+        </div>
+      </div>
     </div>
-    <article class="paper doc note">
+    <article class="doc note wordpad">
       <Fragment set:html={'<div data-note-body>__KUS_NOTE_BODY__</div>'} />
     </article>
   </Window>
 </Desktop>
+
+<script>
+  import { initNotes } from '../../scripts/notes';
+  initNotes();
+  document.addEventListener('astro:page-load', initNotes);
+</script>

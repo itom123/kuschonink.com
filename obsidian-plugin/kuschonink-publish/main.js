@@ -226,7 +226,8 @@ if (!obsidian) {
 
   class KuschoninkPublish extends Plugin {
     async onload() {
-      this.settings = Object.assign({}, DEFAULTS, await this.loadData());
+      await this.loadSettings();
+      await this.adoptLocalKey();
       this.addRibbonIcon('send', 'Publish to kuschonink.com', () => this.withActive((f) => this.publish(f)));
       this.addCommand({ id: 'publish', name: 'Publish or update the current note', checkCallback: (dry) => this.onNote(dry, (f) => this.publish(f)) });
       this.addCommand({ id: 'copy-link', name: 'Copy the current note’s public link', checkCallback: (dry) => this.onNote(dry, (f) => this.copyLink(f), true) });
@@ -245,20 +246,46 @@ if (!obsidian) {
       this.addSettingTab(new Settings(this.app, this));
     }
 
-    // The publishing key stays on this device, out of the vault's files and their sync.
-    getToken() {
+    // Settings, the publishing key among them, live in this plugin's data.json,
+    // like every plugin's. With Remotely Save's "Sync config dir" on, that file
+    // (with main.js and manifest.json) travels to every device, so the key is
+    // pasted once for all of them.
+    async loadSettings() {
+      this.settings = Object.assign({}, DEFAULTS, await this.loadData());
+    }
+    async saveSettings() {
+      await this.saveData(this.settings);
+    }
+    /** Remotely Save brought a newer data.json from another device. */
+    async onExternalSettingsChange() {
+      await this.loadSettings();
+    }
+    /** Version 0.1 kept the key in this device's local storage: move it into the settings once. */
+    async adoptLocalKey() {
+      let old = '';
       try {
-        if (typeof this.app.loadLocalStorage === 'function') return this.app.loadLocalStorage(TOKEN_KEY) || '';
-        return window.localStorage.getItem(TOKEN_KEY) || '';
+        old = (typeof this.app.loadLocalStorage === 'function' ? this.app.loadLocalStorage(TOKEN_KEY) : window.localStorage.getItem(TOKEN_KEY)) || '';
       } catch (e) {
-        return '';
+        old = '';
+      }
+      if (!old) return;
+      if (!this.settings.token) {
+        this.settings.token = old;
+        await this.saveSettings();
+      }
+      try {
+        if (typeof this.app.saveLocalStorage === 'function') this.app.saveLocalStorage(TOKEN_KEY, null);
+        else window.localStorage.removeItem(TOKEN_KEY);
+      } catch (e) {
+        /* nothing left to tidy */
       }
     }
-    setToken(v) {
-      const val = String(v || '').trim() || null;
-      if (typeof this.app.saveLocalStorage === 'function') this.app.saveLocalStorage(TOKEN_KEY, val);
-      else if (val) window.localStorage.setItem(TOKEN_KEY, val);
-      else window.localStorage.removeItem(TOKEN_KEY);
+    getToken() {
+      return String(this.settings.token || '').trim();
+    }
+    async setToken(v) {
+      this.settings.token = String(v || '').trim();
+      await this.saveSettings();
     }
 
     fm(file) {
@@ -403,21 +430,21 @@ if (!obsidian) {
         .addText((t) =>
           t.setPlaceholder(DEFAULTS.site).setValue(this.plugin.settings.site).onChange(async (v) => {
             this.plugin.settings.site = v.trim() || DEFAULTS.site;
-            await this.plugin.saveData(this.plugin.settings);
+            await this.plugin.saveSettings();
           }),
         );
       new Setting(containerEl)
         .setName('Publishing key')
-        .setDesc('The NOTES_TOKEN secret set on the site. Kept on this device only, never in the vault or its sync.')
+        .setDesc('The NOTES_TOKEN secret set on the site. Saved in this plugin’s settings, so Remotely Save carries it to your other devices when it syncs the config folder.')
         .addText((t) => {
           t.inputEl.type = 'password';
-          t.setPlaceholder(this.plugin.getToken() ? '•••••••• (saved)' : 'Paste the key').onChange((v) => {
-            if (v.trim()) this.plugin.setToken(v);
+          t.setPlaceholder(this.plugin.getToken() ? '•••••••• (saved)' : 'Paste the key').onChange(async (v) => {
+            if (v.trim()) await this.plugin.setToken(v);
           });
         })
         .addButton((b) =>
-          b.setButtonText('Forget').onClick(() => {
-            this.plugin.setToken('');
+          b.setButtonText('Forget').onClick(async () => {
+            await this.plugin.setToken('');
             this.display();
           }),
         );

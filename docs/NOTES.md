@@ -14,15 +14,16 @@
 
 ## 1. Notes 是什么 What Notes is
 
-在 Obsidian 里写好的笔记，用一个命令发布到 `kuschonink.com/n/<地址>`，像 Notion 的“分享到网页”一样：得到一个链接，发给谁都能打开。笔记在 Xiangyin 98 的**写字板**窗口里打开，和 About.doc 一样是一张白纸。
+在 Obsidian 里写好的笔记，用一个命令发布到 `kuschonink.com/n/<地址>`，像 Notion 的“分享到网页”一样：得到一个链接，发给谁都能打开。笔记在 Xiangyin 98 的**写字板**里打开：菜单、工具栏、格式栏、英寸标尺，和 Windows 98 的写字板一样；正文按 Word 97 的默认样式排版（第 4 节）。
 
 - 发布、修改、撤回都**立刻生效**：不经过 GitHub，不重新构建网站。笔记和图片存在私有的 R2 存储桶 `kuschonink-notes` 里，只有 Worker 能读写。
 - 默认**不公开列出**：只有拿到链接的人能看到（第 5 节）。
 
 A note written in Obsidian is published with one command to
 `kuschonink.com/n/<address>`, as Notion's "Share to web" does: you get a link
-that anyone you send it to can open. It opens in a **WordPad** window on
-Xiangyin 98, a sheet of paper like About.doc.
+that anyone you send it to can open. It opens in **WordPad** on Xiangyin 98, with
+Windows 98 WordPad's menus, toolbars and inch ruler, and the text set in Word
+97's default styles (section 4).
 
 - Publishing, changing and withdrawing take effect **at once**: no GitHub, no
   rebuild. Notes and their pictures live in the private R2 bucket
@@ -38,7 +39,8 @@ Xiangyin 98, a sheet of paper like About.doc.
    它只存在 Cloudflare 和你的 Obsidian 里，**不要写进仓库、笔记或聊天**。
 3. 合并 PR（`main` 会自动部署）。
 4. 安装插件：把仓库里的 `obsidian-plugin/kuschonink-publish/` 整个文件夹复制到库的 `.obsidian/plugins/` 里，在 Obsidian 的“第三方插件”里打开 **Publish to kuschonink.com**。
-5. 插件设置 → **Publishing key** 粘贴同一个 `NOTES_TOKEN` → **Check**。看到 “Connected” 就好了。密钥只存在这台设备上（Obsidian 的本地存储），不在库的文件里，也不会被同步插件带走；每台设备各自粘贴一次。
+5. 插件设置 → **Publishing key** 粘贴同一个 `NOTES_TOKEN` → **Check**。看到 “Connected” 就好了。密钥存在插件自己的设置文件 `data.json` 里，和其他插件的设置一样，会随 Remotely Save 同步（下面“多台设备”）。
+6. **多台设备**：在每台设备的 Remotely Save 设置里打开 **Sync config dir**（同步配置文件夹）。之后整个 `.obsidian` 文件夹（插件、插件设置、启用了哪些插件）都会同步，这个插件和它的密钥也会到每台设备上，不用再装、再贴。第一次打开前，先在设置最完整的那台设备上同步一次，再在别的设备上打开。注意：现在的 WebDAV 没有设端到端密码，能读那台服务器的人也能读到这个密钥；可以在 Remotely Save 里加一个密码。
 
 Steps:
 
@@ -57,9 +59,16 @@ Steps:
    into the vault's `.obsidian/plugins/` and turn on **Publish to
    kuschonink.com** under Community plugins.
 5. Plugin settings → **Publishing key**, paste the same `NOTES_TOKEN` →
-   **Check**. "Connected" means it works. The key is kept on that device only
-   (Obsidian's local storage), never in the vault's files, so a sync plugin
-   never carries it; paste it once on each device.
+   **Check**. "Connected" means it works. The key is kept in the plugin's own
+   settings file, `data.json`, like any plugin's settings, so Remotely Save
+   carries it (below).
+6. **Several devices**: turn on **Sync config dir** in Remotely Save's
+   settings on each device. The whole `.obsidian` folder then syncs (plugins,
+   their settings, which ones are on), so this plugin and its key reach every
+   device with nothing to install or paste. Sync once from the device whose
+   settings are the fullest before turning it on elsewhere. Your WebDAV store
+   has no end-to-end password, so whoever can read that server can read the
+   key; Remotely Save can add one.
 
 ## 3. 发布、更新、撤回 Publishing, updating, withdrawing
 
@@ -93,7 +102,7 @@ Steps:
 | `![[图片.png]]`、`![](图片.png)` Pictures in the vault | 和笔记一起上传 Sent with the note (PNG, JPEG, GIF, WebP, AVIF) |
 | `[[文件.pdf]]` PDFs | 上传，成为链接 Sent, as a link |
 | `[[另一篇笔记]]` Links to notes | 那篇也发布了：链接；没有：普通文字 A link if that note is published, else plain text |
-| `> [!note] 标题` Callouts | 带标题的方框 A titled box |
+| `> [!note] 标题` Callouts | Windows 98 的分组框，带系统图标（信息、警告、错误、问号） A Windows 98 group box with the system icon (information, warning, error, question) |
 | `==高亮==` Highlights | 黄色高亮 Highlighted |
 | `%% 注释 %%`、`<!-- -->` Comments | **不发布** Left out |
 | 属性（frontmatter） Properties | **不发布** Left out |
@@ -103,6 +112,19 @@ Steps:
 - 页面标题是属性 `title`，没有就用文件名。笔记以一级标题开头时，不再另加标题。
 - The page's title is the `title` property, else the file name. A note that
   starts with a level-1 heading gets no second one.
+
+样子（`src/styles/apps.css` 的 `.wordpad`）：Windows 98 写字板的窗口，正文是用 Word 97 默认模板打出来的文档。正文 Times New Roman 12 磅；标题 Arial 粗体（第二级另加斜体）；开头的一级标题居中，是 Word 的“标题”样式；链接是 Word 的蓝色，访问过变紫；高亮是荧光笔黄；表格是黑色细线网格；引用左右各缩进半英寸；代码是 Courier New；脚注上方有两英寸的分隔线。正文宽 6 英寸，和标尺对齐。工具栏只有“打印”可用（只打印这篇笔记），其余按钮和“插入”“格式”菜单都是灰的：网上的笔记只能读。
+
+The look (`.wordpad` in `src/styles/apps.css`): Windows 98 WordPad's window
+around a document typed with Word 97's Normal template. Body in Times New
+Roman 12 pt; headings in Arial bold (the second level also italic); an
+opening level-1 heading is centred, as Word's Title style; Word's hyperlink
+blue, purple once visited; highlighter yellow; plain black grid tables;
+quotations half an inch in from both sides; code in Courier New; footnotes
+under a two-inch rule. The text is six inches wide, matching the ruler. Only
+Print works on the toolbar (it prints just the note); the other buttons and
+the Insert and Format menus are greyed out, as a published note is read, not
+edited.
 
 ## 5. 谁能看到 Who can see a note
 
@@ -125,7 +147,8 @@ Steps:
 | --- | --- |
 | `worker/notes.ts` | 读者的 `/n/<slug>` 和插件的 `/v1/notes/*`；Markdown → HTML（micromark：不允许原始 HTML 和危险链接）。Readers' pages and the plugin's API; Markdown to HTML (micromark: no raw HTML, no unsafe links) |
 | `src/pages/n/shell.astro` | 每篇笔记套用的写字板页面（`/n/shell` 本身不对外）。The WordPad page each note is poured into (`/n/shell` itself is never served) |
-| `src/styles/apps.css` | `.note`：表格、标注框、代码、高亮。Tables, callouts, code, highlights |
+| `src/scripts/notes.ts` | 写字板的“插入”“格式”菜单和“打印”按钮。WordPad's Insert and Format menus and its Print button |
+| `src/styles/apps.css` | `.wordpad`：写字板和 Word 97 的样式。WordPad and Word 97 styles |
 | `obsidian-plugin/kuschonink-publish/` | Obsidian 插件（纯 JavaScript，不用构建）。The plugin (plain JavaScript, no build) |
 | R2 `kuschonink-notes` | `notes/<slug>.json`（标题、Markdown、日期、图片列表），`files/<slug>/<hash>.<ext>` |
 
