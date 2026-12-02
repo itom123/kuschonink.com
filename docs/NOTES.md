@@ -96,18 +96,36 @@ Steps:
 
 ## 4. 支持的写法 What carries over from Obsidian
 
-| Obsidian | 网站上 On the site |
-| --- | --- |
-| 标题、列表、表格、任务、脚注、删除线、代码 Headings, lists, tables, tasks, footnotes, strikethrough, code | 照常 As written |
-| `![[图片.png]]`、`![](图片.png)` Pictures in the vault | 和笔记一起上传 Sent with the note (PNG, JPEG, GIF, WebP, AVIF) |
-| `[[文件.pdf]]` PDFs | 上传，成为链接 Sent, as a link |
-| `[[另一篇笔记]]` Links to notes | 那篇也发布了：链接；没有：普通文字 A link if that note is published, else plain text |
-| `> [!note] 标题` Callouts | Windows 98 的分组框，带系统图标（信息、警告、错误、问号） A Windows 98 group box with the system icon (information, warning, error, question) |
-| `==高亮==` Highlights | 黄色高亮 Highlighted |
-| `%% 注释 %%`、`<!-- -->` Comments | **不发布** Left out |
-| 属性（frontmatter） Properties | **不发布** Left out |
-| `^块 id` Block ids | 去掉 Removed |
-| HTML、公式、Dataview、视频嵌入 HTML, maths, Dataview, embedded video | 当作文字，或只显示名字 Shown as text, or by name |
+| Obsidian | 网站上 On the site | 何时生效 When |
+| --- | --- | --- |
+| 标题、列表、表格、任务、脚注、删除线、代码 Headings, lists, tables, tasks, footnotes, strikethrough, code | 照常 As written | 立刻 At once |
+| `$…$`、`$$…$$` 公式 Maths | Word 97 公式编辑器那样的 Times 字体公式（MathML）；`$5 and $10` 这样的金额仍是文字 Set in Times as Word 97's Equation Editor did (MathML); "$5 and $10" stays text | 立刻 At once |
+| ` ```mermaid ` 图表 Diagrams | Word 97 绘图那样：白底黑线、Arial、直线连接；饼图用 16 色调色板 As a Word 97 drawing: black lines on white, Arial, straight connectors; charts in the 16-colour palette | 立刻 At once |
+| ` ```js ` 等带语言的代码 Code with a language | Visual Basic 6 编辑器的颜色（关键字蓝、注释绿） Visual Basic 6's editor colours (keywords blue, comments green) | 立刻 At once |
+| `> [!note] 标题` Callouts | Windows 98 分组框，带系统图标（信息、警告、错误、问号） A Windows 98 group box with the system icon (information, warning, error, question) | 立刻 At once |
+| `> [!tip]-`、`> [!tip]+` 可折叠 Foldable callouts | 标题前有 Windows 98 树形视图的 +/- 框；`-` 开始时折起 The tree view's +/- box before the title; `-` starts folded | 立刻 At once |
+| `==高亮==` Highlights | 荧光笔黄 Highlighter yellow | 立刻 At once |
+| `#标签` Tags | 藏青色文字 Navy text | 立刻 At once |
+| `![[图片.png]]`、`![](图片.png)`、`![[图片.png\|300]]`、`![说明\|300](图片.png)` Pictures | 和笔记一起上传；写了宽度就按宽度 Sent with the note, at the width given (PNG, JPEG, GIF, WebP, AVIF) | 发布时 On publishing |
+| `![[影片.mp4]]`、`![[声音.mp3]]` Video and audio | 上传，成为播放器（MP4、WebM、MP3、M4A、WAV、OGG，每个文件最大 95 MB） Sent, as a player (each file up to 95 MB) | 发布时 On publishing |
+| `[[文件.pdf]]` PDFs | 上传，成为链接 Sent, as a link | 发布时 On publishing |
+| `[[另一篇笔记]]`、`[[另一篇笔记#标题]]` Links to notes | 那篇也发布了：链接（到那个标题）；没有：普通文字 A link (to that heading) if that note is published, else plain text | 发布时 On publishing |
+| `[[#标题]]`、`[文字](#标题)` Links within the note | 跳到这篇里的那个标题 To that heading in this note | 发布时 On publishing |
+| `![[另一篇笔记]]`、`![[笔记#标题]]`、`![[笔记#^块]]` Embedded notes | 那篇（或那一节、那一块）的内容放进一个“嵌入对象”框，最多三层，不会循环 Its content (or that section or block) in an embedded-object box, up to three deep, never in a loop | 发布时 On publishing |
+| ` ```dataview ` 查询 Dataview queries | 用 Dataview 自己的接口算出结果，发布结果（表格、列表） Run through Dataview's own API; the results are published | 发布时 On publishing |
+| ` ```dataviewjs ` | **不发布**（它运行代码；发布时会提示） Left out (it runs code); the plugin says so | 发布时 On publishing |
+| `^[行内脚注]` Inline footnotes | 普通脚注 Ordinary footnotes | 发布时 On publishing |
+| `%% 注释 %%`、`<!-- -->` Comments | **不发布** Left out | 发布时 On publishing |
+| 属性（frontmatter） Properties | **不发布** Left out | 发布时 On publishing |
+| `^块 id` Block ids | 去掉 Removed | 发布时 On publishing |
+| HTML、Excalidraw、Canvas | 不支持：HTML 当作文字（安全起见），其余只显示名字 Not supported: HTML shows as text (for safety), the others by name | |
+
+“立刻”的写法由网站在读者打开时处理，所以网站更新后，已经发布的笔记也立刻有效，不用重新发布。“发布时”的写法由插件处理，要用新插件重新发布一次。
+
+"At once" means the site does it when a reader opens the note, so a site
+update applies to notes already published, with nothing to republish. "On
+publishing" means the plugin does it: publish the note again with the
+current plugin.
 
 - 页面标题是属性 `title`，没有就用文件名。笔记以一级标题开头时，不再另加标题。
 - The page's title is the `title` property, else the file name. A note that
@@ -147,7 +165,7 @@ edited.
 | --- | --- |
 | `worker/notes.ts` | 读者的 `/n/<slug>` 和插件的 `/v1/notes/*`；Markdown → HTML（micromark：不允许原始 HTML 和危险链接）。Readers' pages and the plugin's API; Markdown to HTML (micromark: no raw HTML, no unsafe links) |
 | `src/pages/n/shell.astro` | 每篇笔记套用的写字板页面（`/n/shell` 本身不对外）。The WordPad page each note is poured into (`/n/shell` itself is never served) |
-| `src/scripts/notes.ts` | 写字板的“插入”“格式”菜单和“打印”按钮。WordPad's Insert and Format menus and its Print button |
+| `src/scripts/notes.ts` | 读者浏览器里：写字板的菜单和“打印”、可折叠的标注框、Mermaid 图表、代码颜色（Mermaid 和 highlight.js 只在需要时加载）。In the reader's browser: WordPad's menus and Print, foldable callouts, Mermaid diagrams, code colours (Mermaid and highlight.js load only when needed) |
 | `src/styles/apps.css` | `.wordpad`：写字板和 Word 97 的样式。WordPad and Word 97 styles |
 | `obsidian-plugin/kuschonink-publish/` | Obsidian 插件（纯 JavaScript，不用构建）。The plugin (plain JavaScript, no build) |
 | R2 `kuschonink-notes` | `notes/<slug>.json`（标题、Markdown、日期、图片列表），`files/<slug>/<hash>.<ext>` |
@@ -156,7 +174,7 @@ API（都要 `Authorization: Bearer <NOTES_TOKEN>`）All with the key:
 
 - `GET /v1/notes`：已发布的笔记 Published notes
 - `GET /v1/notes/<slug>`：一篇的信息 One note's details
-- `PUT /v1/notes/<slug>/files/<hash>.<ext>`：上传图片 A picture (≤ 20 MB)
+- `PUT /v1/notes/<slug>/files/<hash>.<ext>`：上传文件 A picture, PDF, video or audio file (≤ 95 MB)
 - `PUT /v1/notes/<slug>`：`{ title, markdown, listed, files }`，图片要先上传 Pictures first
 - `DELETE /v1/notes/<slug>`：撤回 Withdraw
 

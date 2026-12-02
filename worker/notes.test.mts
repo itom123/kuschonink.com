@@ -1,5 +1,5 @@
 // npm test: Notes, published from Obsidian (worker/notes.ts).
-import { API_PREFIX, describe, fill, handleNotes, MARK, render, SLUG, type NoteObject, type NotesBucket, type NotesDeps, type StoredNote } from './notes.ts';
+import { API_PREFIX, describe, fill, handleNotes, headingSlug, MARK, obsidianMath, render, SLUG, type NoteObject, type NotesBucket, type NotesDeps, type StoredNote } from './notes.ts';
 
 let fails = 0;
 const check = (name: string, ok: boolean, got?: unknown) => {
@@ -19,7 +19,11 @@ function memoryBucket() {
     text: async () => new TextDecoder().decode(v.bytes),
   });
   const bucket: NotesBucket = {
-    get: async (k) => (store.has(k) ? obj(store.get(k)!) : null),
+    get: async (k, o) => {
+      const v = store.get(k);
+      if (!v) return null;
+      return o?.range ? obj({ bytes: v.bytes.slice(o.range.offset, o.range.offset + o.range.length), type: v.type }) : obj(v);
+    },
     head: async (k) => (store.has(k) ? { size: store.get(k)!.bytes.length } : null),
     put: async (k, v, o) => {
       store.set(k, { bytes: typeof v === 'string' ? new TextEncoder().encode(v) : new Uint8Array(v), type: o?.httpMetadata?.contentType });
@@ -116,7 +120,7 @@ check('slug: no capitals, dots, double hyphens or ends', !['Abc', 'a.b.c', 'a--b
   check('page: no placeholder left', !html.includes('__KUS_NOTE_'), html);
   check('page: no script from the note', !html.includes('<script>alert') && html.includes('&lt;script&gt;'));
   check('page: no javascript: link', !/href="javascript:/i.test(html));
-  check('page: the note’s own heading, not a second one', (html.match(/<h1>/g) ?? []).length === 1);
+  check('page: the note’s own heading, not a second one', (html.match(/<h1[\s>]/g) ?? []).length === 1);
   check('page: picture', html.includes(`<img loading="lazy" decoding="async" src="/n/${slug}/0a1b2c3d4e5f6a7b.png" alt="a picture"`), html);
   check('page: description is the first words', html.includes('content="Hello &lt;script&gt;alert(1)&lt;/script&gt; x."'), html);
 
@@ -163,6 +167,62 @@ check('slug: no capitals, dots, double hyphens or ends', !['Abc', 'a.b.c', 'a--b
   check('raw HTML escaped', render('<img src=x onerror=alert(1)>').includes('&lt;img'));
   check('callout title escaped', render('> [!note] <b>x</b>\n> y').includes('&lt;b&gt;x&lt;/b&gt;'));
   check('description trims to 160', describe('word '.repeat(80), 'T').length <= 160);
+}
+
+// Obsidian, as far as a page can show it.
+{
+  const m = render('Euler $e^{i\\pi}+1=0$ here.\n\n$$\n\\int_0^1 x\\,dx\n$$\n\n$$ a^2+b^2 $$\n\nPrice $5 and $10, and `$x$` in code.\n');
+  check('TeX commands reach KaTeX', m.includes('<annotation encoding="application/x-tex">e^{i\\pi}+1=0</annotation>') && m.includes('∫'), m);
+  check('inline maths: MathML', /<span class="math math-inline"><span class="katex"><math /.test(m), m);
+  check('block maths', (m.match(/math-display/g) ?? []).length === 2, m);
+  check('one-line $$…$$ is a block', obsidianMath('$$ a+b $$') === '$$\na+b\n$$');
+  check('dollar amounts stay text', m.includes('Price $5 and $10'), m);
+  check('dollars in code stay code', m.includes('<code>$x$</code>'), m);
+  check('a bad formula shows an error, not a crash', render('$\frac{$ ok').length > 0);
+  check('dollars in fenced code untouched', obsidianMath('```\n$a and $b\n```') === '```\n$a and $b\n```');
+
+  const t = render('Tagged #project/opera and #2026plan, not #12 or `#code` or [a](https://x.y/#frag).\n');
+  check('tags', t.includes('<span class="tag">#project/opera</span>') && t.includes('<span class="tag">#2026plan</span>'), t);
+  check('not numbers, code or anchors', !t.includes('>#12<') && t.includes('<code>#code</code>') && t.includes('href="https://x.y/#frag"'), t);
+
+  const h = render('## Aims & Means\n\n## Aims & Means\n\n### 第一幕：车库\n');
+  check('heading anchors', h.includes('<h2 id="aims-means">') && h.includes('<h2 id="aims-means-1">'), h);
+  check('Chinese heading anchor', h.includes(`<h3 id="${headingSlug('第一幕：车库')}">`) && headingSlug('第一幕：车库') === '第一幕车库', h);
+
+  const s = render('![wide](/n/abc-defgh/a.png "=300") ![box](/n/abc-defgh/b.png "=300x200") ![plain](/n/abc-defgh/c.png)\n');
+  check('picture width', s.includes('alt="wide"') && /src="\/n\/abc-defgh\/a.png"[^>]*width="300"/.test(s) && !s.includes('title="=300"'), s);
+  check('picture width and height', /width="300" height="200"/.test(s), s);
+  check('plain picture', /<img loading="lazy" decoding="async" src="\/n\/abc-defgh\/c.png" alt="plain" \/>/.test(s), s);
+
+  const v = render('![a film](/n/abc-defgh/f.mp4) ![a song](/n/abc-defgh/s.mp3)\n');
+  check('video player', v.includes('<video class="note-video" controls preload="metadata" src="/n/abc-defgh/f.mp4" aria-label="a film">'), v);
+  check('audio player', v.includes('<audio class="note-audio" controls preload="metadata" src="/n/abc-defgh/s.mp3" aria-label="a song">'), v);
+
+  const f = render('> [!tip]- Hidden at first\n> Inside.\n\n> [!faq]+ Open\n> Yes.\n\n> [!embed] [Other note](https://kuschonink.com/n/other-note-abcdefghjkmn)\n> Embedded text.\n');
+  check('folded callout', f.includes('data-callout="tip" data-fold="closed"'), f);
+  check('open foldable callout', f.includes('data-callout="faq" data-fold="open"'), f);
+  check('embedded note: document icon and a link title', f.includes('data-callout="embed"') && f.includes('ico-document') && f.includes('<p class="callout-title"><a href="https://kuschonink.com/n/other-note-abcdefghjkmn">Other note</a></p>'), f);
+
+  const mm = render('```mermaid\ngraph TD; A-->B\n```\n');
+  check('mermaid kept as code for the browser', mm.includes('<pre><code class="language-mermaid">graph TD; A--&gt;B\n</code></pre>'), mm);
+}
+
+// Films: pieces on request.
+{
+  const { bucket } = memoryBucket();
+  const d = deps(bucket);
+  const film = new Uint8Array(1000).map((_, i) => i % 256);
+  check('film uploaded', (await call(d, 'PUT', `${API_PREFIX}/film-abcdefgh/files/0123456789abcdef.mp4`, film)).status === 201);
+  const get = (range: string) => handleNotes(new Request(`${SITE}/n/film-abcdefgh/0123456789abcdef.mp4`, { headers: { range } }), d);
+  const a = await get('bytes=0-99');
+  check('range: 206 with its place', a.status === 206 && a.headers.get('content-range') === 'bytes 0-99/1000' && (await a.arrayBuffer()).byteLength === 100, a.status);
+  const b = await get('bytes=900-');
+  check('range: to the end', b.status === 206 && b.headers.get('content-range') === 'bytes 900-999/1000');
+  const c = await get('bytes=-10');
+  check('range: the last bytes', c.status === 206 && c.headers.get('content-range') === 'bytes 990-999/1000', c.headers.get('content-range'));
+  check('range: beyond the end', (await get('bytes=2000-')).status === 416);
+  const whole = await handleNotes(new Request(`${SITE}/n/film-abcdefgh/0123456789abcdef.mp4`), d);
+  check('whole file, with ranges offered', whole.status === 200 && whole.headers.get('accept-ranges') === 'bytes' && whole.headers.get('content-type') === 'video/mp4');
 }
 
 // A note can't plant placeholders: its body goes in last.
