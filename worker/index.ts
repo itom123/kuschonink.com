@@ -5,7 +5,8 @@
 // (worker/suggest.ts), admin mode on /v1/admin/* (worker/admin.ts), and the
 // Kino's door on /kino and /kino/* (worker/kino.ts), and the start-up
 // screen's network check on /v1/whoami (worker/whoami.ts, with
-// IPQualityScore's verdict from worker/ipqs.ts).
+// IPQualityScore's verdict from worker/ipqs.ts), and Notes, the owner's
+// documents published from Obsidian, on /n/* and /v1/notes/* (worker/notes.ts).
 // Two crons: the publisher every ten minutes
 // (worker/publish.ts) and, daily, the Guard's tidy-up and the privacy
 // clean-up (worker/privacy.ts).
@@ -31,6 +32,7 @@ import { publish } from './publish';
 import { routineTrigger } from './routine';
 import { handleSuggest, type SuggestDeps } from './suggest';
 import { ipqsLookup } from './ipqs';
+import { handleNotes, isNotesPath, type NotesBucket, type NotesDeps } from './notes';
 import { handleWhoami, WHOAMI_PATH } from './whoami';
 
 // The Durable Object class must be exported from the Worker's main module.
@@ -107,6 +109,13 @@ interface Env {
   IPQS_KEY?: string;
   /** Rate limiting binding: IPQS lookups per minute per visitor. Optional: without it every lookup is allowed. */
   WHOAMI_LIMIT?: RateLimit;
+
+  /** Notes: the private R2 bucket with published notes (notes/<slug>.json, files/<slug>/<name>). Production only. */
+  NOTES?: NotesBucket;
+  /** The Obsidian plugin's publishing key (a secret, 32+ random characters). Without it, publishing is off. */
+  NOTES_TOKEN?: string;
+  /** Rate limiting binding: publishing calls per minute per visitor. Optional. */
+  NOTES_LIMIT?: RateLimit;
 }
 
 async function siteverify(secret: string, token: string, ip: string | null): Promise<TurnstileResult> {
@@ -323,6 +332,17 @@ const whoamiDeps = (env: Env) => ({
     }),
 });
 
+/** Notes (worker/notes.ts): no bucket (a preview) means no notes. */
+const notesDeps = (env: Env): NotesDeps => ({
+  bucket: env.NOTES ?? null,
+  token: () => env.NOTES_TOKEN,
+  assets: (r) => env.ASSETS.fetch(r),
+  allow: env.NOTES_LIMIT ? async (key) => (await env.NOTES_LIMIT!.limit({ key })).success : async () => true,
+  visitor: (ip) => limitKey(ip).replace(/^guides:/, 'notes:'),
+  now: () => Date.now(),
+  log: (...args) => console.error(...args),
+});
+
 const DAILY = '17 3 * * *';
 
 export default {
@@ -333,6 +353,7 @@ export default {
     if (url.pathname === WHOAMI_PATH) return handleWhoami(request, whoamiDeps(env));
     if (isGuidesPath(url.pathname)) return handleGuides(request, guidesDeps(env));
     if (isKinoPath(url.pathname)) return handleKino(request, kinoDeps(env));
+    if (isNotesPath(url.pathname)) return handleNotes(request, notesDeps(env));
     if (url.pathname.startsWith(`${ADMIN_PREFIX}/`)) return handleAdmin(request, adminDeps(env));
     return env.ASSETS.fetch(request);
   },

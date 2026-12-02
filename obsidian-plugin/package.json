@@ -1,0 +1,4 @@
+{
+  "//": "The Obsidian plugin is CommonJS, as Obsidian loads it; this only tells Node so for the tests.",
+  "type": "commonjs"
+}

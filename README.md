@@ -39,6 +39,9 @@ separate, hidden log-on for admin mode, checked on the server
   something and sending it to the artist), The House (`/house/…`, a browser
   window), Kino (`/kino`, the films at full quality), Field Guide (`/guides`,
   behind passwords) and Help (`/help`).
+- **Notes** (`/n/<slug>`): documents the owner publishes from Obsidian, in a
+  WordPad window, unlisted, live the moment they're sent (no rebuild). See
+  [`docs/NOTES.md`](docs/NOTES.md).
 - **Pictures and films can't be saved.** The photographs, drawings and films
   are protected by copyright: no right-click, press-and-hold or drag will save one, and
   *Save Picture As...* (and *Save* in the Image Viewer) says why. What a

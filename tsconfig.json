@@ -1,6 +1,6 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "worker", "scripts", "kino-out"],
+  "exclude": ["dist", "worker", "scripts", "kino-out", "obsidian-plugin"],
   "compilerOptions": { "resolveJsonModule": true }
 }
