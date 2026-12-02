@@ -1,0 +1,44 @@
+---
+// Notes (docs/NOTES.md): the page every published note is poured into. The
+// Worker (worker/notes.ts) fetches this built page and fills in the
+// __KUS_NOTE_…__ placeholders; this address itself is never served (the
+// Worker answers /n/shell with the 404 page). Notes are unlisted, so the shell
+// says noindex; the Worker takes that out for a note sent with `listed: true`.
+import Desktop from '../../layouts/Desktop.astro';
+import Window from '../../components/desktop/Window.astro';
+import { site } from '../../lib/content';
+
+const TITLE = '__KUS_NOTE_TITLE__';
+const SLUG = '__KUS_NOTE_SLUG__';
+const seo = { title: `${TITLE} — ${site.name}`, titleZh: `${TITLE} — ${site.name}`, description: '__KUS_NOTE_DESCRIPTION__' };
+---
+<Desktop seo={seo} noindex path={`/n/${SLUG}`}>
+  <Window
+    app="notes"
+    url={`/n/${SLUG}`}
+    title={{ en: `${TITLE} - WordPad`, zh: `${TITLE} - 写字板` }}
+    variant="document"
+    address={false}
+    bodyClass="paper-desk"
+    status={[
+      { en: 'For Help, press F1', zh: '按 F1 获取帮助' },
+      { en: 'Updated __KUS_NOTE_DATE__', zh: '更新于 __KUS_NOTE_DATE_ZH__' },
+    ]}
+  >
+    <div class="format-bar" slot="toolbar" aria-hidden="true">
+      <span class="fake-select wide">Times New Roman</span>
+      <span class="fake-select">12</span>
+      <span class="fake-btn"><b>B</b></span>
+      <span class="fake-btn"><i>I</i></span>
+      <span class="fake-btn"><u>U</u></span>
+      <span class="tool-sep"></span>
+      <span class="fake-btn align-l"></span>
+      <span class="fake-btn align-c"></span>
+      <span class="fake-btn align-r"></span>
+      <div class="ruler"></div>
+    </div>
+    <article class="paper doc note">
+      <Fragment set:html={'<div data-note-body>__KUS_NOTE_BODY__</div>'} />
+    </article>
+  </Window>
+</Desktop>

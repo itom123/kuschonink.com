@@ -123,6 +123,26 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
   background-image: repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 38px), repeating-linear-gradient(90deg, #808080 0 1px, transparent 1px 9.5px);
   background-size: 100% 6px, 100% 3px; background-position: 40px 100%, 40px 100%; background-repeat: no-repeat;
 }
+/* ---- Notes (/n/<slug>, docs/NOTES.md): a published Obsidian note on the same paper ---- */
+.note { overflow-wrap: anywhere; }
+.note img { display: block; max-height: 80vh; width: auto; margin: 1em auto; }
+.note blockquote { margin: 1em 0; padding: 0 0 0 14px; border-left: 3px solid #808080; }
+.note pre { overflow-x: auto; padding: 8px 10px; background: #fff; box-shadow: var(--sunken); white-space: pre; }
+.note :not(pre) > code { padding: 0 2px; background: #e8e8e8; }
+.note table { border-collapse: collapse; margin: 1em 0; display: block; overflow-x: auto; }
+.note th, .note td { border: 1px solid #808080; padding: 3px 8px; text-align: left; vertical-align: top; }
+.note th { background: #c0c0c0; }
+.note mark { background: #ffff00; color: inherit; }
+/* 98.css hides real checkboxes behind their labels; a task list has none, so draw the box. */
+.note li > input[type="checkbox"] { position: static; opacity: 1; appearance: none; width: 13px; height: 13px; margin: 0 6px 0 -19px; vertical-align: -1px; background: #fff; box-shadow: var(--sunken); pointer-events: none; }
+.note li > input[type="checkbox"]:checked { background: #fff url("data:image/svg+xml;charset=utf-8,%3Csvg width='7' height='7' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M7 0H6v1H5v1H4v1H3v1H2V3H1V2H0v3h1v1h1v1h1V6h1V5h1V4h1V3h1V0z'/%3E%3C/svg%3E") center / 7px 7px no-repeat; }
+.note li:has(> input[type="checkbox"]) { list-style: none; }
+.note .callout { padding: 6px 12px; border: 1px solid #808080; border-left-width: 4px; background: #ffffe1; }
+.note .callout-title { margin: 0.2em 0 0.4em; font-weight: bold; }
+.note .callout[data-callout="warning"], .note .callout[data-callout="caution"], .note .callout[data-callout="danger"], .note .callout[data-callout="error"] { background: #fff0f0; border-color: #800000; }
+.note .callout[data-callout="tip"], .note .callout[data-callout="success"], .note .callout[data-callout="check"] { background: #f0fff0; border-color: #008000; }
+.note .footnotes { margin-top: 2em; font-size: 0.9em; }
+.note .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (max-width: 700px) {
   .paper { margin: 0; padding: 18px 16px 32px; box-shadow: none; }
   .format-bar { display: none; }

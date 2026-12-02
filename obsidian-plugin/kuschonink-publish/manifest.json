@@ -1,0 +1,9 @@
+{
+  "id": "kuschonink-publish",
+  "name": "Publish to kuschonink.com",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Publish a note to kuschonink.com/n/… as an unlisted page, and update or withdraw it.",
+  "author": "Xiangyin Gu",
+  "isDesktopOnly": false
+}
