@@ -22,11 +22,19 @@ const PROP = 'kuschonink';
 const LISTED = 'kuschonink-listed';
 const TOKEN_KEY = 'kuschonink-publish:token';
 const DEFAULTS = { site: 'https://kuschonink.com' };
-/** What the site takes (worker/notes.ts FILE_TYPES): pictures and PDFs. */
-const FILE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', pdf: 'application/pdf' };
-const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
+/** What the site takes (worker/notes.ts FILE_TYPES): pictures, PDFs, video and audio. */
+const FILE_TYPES = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif',
+  pdf: 'application/pdf',
+  mp4: 'video/mp4', webm: 'video/webm',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg',
+};
+/** Shown in place (a picture or a player) when embedded with ![[…]]. */
+const SHOWN = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'mp4', 'webm', 'mp3', 'm4a', 'wav', 'ogg']);
 /** 32 letters and digits without l, o, 0, 1: easy to read aloud, and 5 bits each with no bias. */
 const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
+/** How deep ![[notes]] inside embedded notes go. */
+const MAX_EMBED_DEPTH = 3;
 
 // ------------------------------------------------------------ pure functions
 
@@ -34,7 +42,7 @@ const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
 function slugBase(title) {
   return String(title)
     .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -62,22 +70,39 @@ function slugFromUrl(u) {
   return m ? m[1] : null;
 }
 
+/** A heading's anchor on the site: the same rule as headingSlug() in worker/notes.ts. */
+function headingSlug(text) {
+  return String(text)
+    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`~=]/g, '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/g, '-');
+}
+
 const escText = (s) => String(s).replace(/([\\[\]*_`])/g, '\\$1');
+const INLINE_CODE = /(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)/;
 
 /**
- * Obsidian Markdown → plain Markdown the site renders.
+ * Obsidian Markdown → the Markdown the site renders (worker/notes.ts).
  * - frontmatter, %% comments %%, <!-- comments --> and ^block-ids go;
- * - ![[picture.png]] and ![](picture.png) become pictures sent with the note;
- * - [[Other note]] links to that note's published address, or is plain text when it has none;
+ * - ![[picture.png|300]] and ![](picture.png) become pictures sent with the note, at that width;
+ *   video and audio files become players, other files (PDF) links;
+ * - [[Other note]] and [[Other note#Heading]] link to its published address,
+ *   or are plain text when it has none; [[#Heading]] goes to that heading here;
+ * - ^[inline footnotes] become ordinary footnotes;
  * - code (fenced and inline) is left exactly as written.
+ * Embedded notes and Dataview are done before this, by expand().
  * `ctx.resolve(path)` finds a vault file: { type: 'note', title, url } or
  * { type: 'file', ext, basename, read(): Promise<ArrayBuffer> }, or null.
  * Returns { markdown, files: [{ token, ext, read }] }; the caller names each
  * file (by hash) and calls `finish(markdown, names)`.
  */
 function prepare(source, ctx) {
-  let text = String(source).replace(/\r\n?/g, '\n');
-  text = text.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '');
+  let text = stripFrontmatter(String(source).replace(/\r\n?/g, '\n'));
   const files = [];
   const fileToken = (file) => {
     const found = files.find((f) => f.key === file.key);
@@ -86,31 +111,38 @@ function prepare(source, ctx) {
     files.push({ key: file.key, token, ext: file.ext, read: file.read });
     return token;
   };
-  const out = splitFences(text).map((seg) => (seg.code ? seg.text : prose(seg.text, ctx, fileToken)));
-  return { markdown: out.join('').replace(/\n{3,}/g, '\n\n').trim() + '\n', files };
+  const notes = [];
+  const out = splitFences(text).map((seg) => (seg.code ? seg.text : prose(seg.text, ctx, fileToken, notes)));
+  let markdown = out.join('').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  if (notes.length) markdown += '\n' + notes.map((n, i) => `[^inline-${i + 1}]: ${n}`).join('\n') + '\n';
+  return { markdown, files };
 }
+
+const stripFrontmatter = (t) => t.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '');
 
 /** Put the files' final names in place of their tokens. */
 function finish(markdown, slug, names) {
   return markdown.replace(/\u0000F(\d+)\u0000/g, (_m, i) => `/n/${slug}/${names[Number(i)]}`);
 }
 
-/** Fenced code blocks apart from the rest. */
+/** Fenced code blocks apart from the rest; `info` is a block's language line (```dataview). */
 function splitFences(text) {
   const lines = text.split('\n');
   const segs = [];
   let buf = [];
   let fence = null;
+  let info = '';
   const flush = (code) => {
-    if (buf.length) segs.push({ code, text: buf.join('\n') + '\n' });
+    if (buf.length) segs.push(code ? { code, info, text: buf.join('\n') + '\n' } : { code, text: buf.join('\n') + '\n' });
     buf = [];
   };
   for (const line of lines) {
     if (!fence) {
-      const m = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      const m = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/.exec(line);
       if (m) {
         flush(false);
         fence = m[1];
+        info = m[2].toLowerCase();
       }
       buf.push(line);
     } else {
@@ -129,18 +161,25 @@ function splitFences(text) {
   return segs;
 }
 
-const LINK = /(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|(!?)\[\[([^\]\n]+?)\]\]|(!?)\[([^\]\n]*)\]\(\s*(<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
+const LINK = /(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|(!?)\[\[([^\]\n]+?)\]\]|(!?)\[([^\]\n]*)\]\(\s*(<[^>\n]*>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)|\^\[((?:[^\[\]]|\[[^\]]*\])*)\]/g;
 
-function prose(text, ctx, fileToken) {
+function prose(text, ctx, fileToken, notes) {
   // Comments go, but not from inline code.
   let t = text.replace(/(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|%%[\s\S]*?(?:%%|$)|<!--[\s\S]*?(?:-->|$)/g, (m, ticks) => (ticks ? m : ''));
   t = t.replace(/[ \t]+\^[A-Za-z0-9-]+[ \t]*$/gm, '').replace(/^\^[A-Za-z0-9-]+[ \t]*$/gm, '');
-  return t.replace(LINK, (m, ticks, wikiBang, wiki, mdBang, mdText, mdDest) => {
+  return t.replace(LINK, (m, ticks, wikiBang, wiki, mdBang, mdText, mdDest, inline) => {
     if (ticks) return m; // inline code
+    if (inline !== undefined) {
+      notes.push(inline.replace(/\s*\n\s*/g, ' ').trim());
+      return `[^inline-${notes.length}]`;
+    }
     if (wiki !== undefined) return wikilink(wiki, wikiBang === '!', ctx, fileToken);
     return mdlink(m, mdText, mdDest, mdBang === '!', ctx, fileToken);
   });
 }
+
+/** "300" or "300x200": a picture's size in ![[x.png|300]] or ![alt|300](x.png). */
+const SIZE = /^\d{1,4}(x\d{1,4})?$/;
 
 function wikilink(inner, embed, ctx, fileToken) {
   const bar = inner.indexOf('|');
@@ -148,36 +187,154 @@ function wikilink(inner, embed, ctx, fileToken) {
   const alias = bar < 0 ? '' : inner.slice(bar + 1).trim();
   const hash = target.indexOf('#');
   const path = hash < 0 ? target : target.slice(0, hash);
-  const heading = hash < 0 ? '' : target.slice(hash + 1).replace(/^\^/, '');
+  const heading = hash < 0 ? '' : target.slice(hash + 1);
   const r = path ? ctx.resolve(path) : null;
   const name = path.split('/').pop().replace(/\.md$/i, '');
-  if (r && r.type === 'file') return fileRef(r, embed, embed && /^\d+(x\d+)?$/.test(alias) ? r.basename : alias || r.basename, fileToken);
-  const shown = alias || (heading ? (name ? `${name} > ${heading}` : heading) : name);
-  if (r && r.type === 'note' && r.url) return `[${escText(shown)}](${r.url})`;
+  if (r && r.type === 'file') {
+    const size = embed && SIZE.test(alias) ? alias : '';
+    return fileRef(r, embed, size ? r.basename : alias || r.basename, fileToken, size);
+  }
+  const anchor = heading && !heading.startsWith('^') ? `#${headingSlug(heading)}` : '';
+  const shownHeading = heading.replace(/^\^.*/, '');
+  const shown = alias || (shownHeading ? (name ? `${name} > ${shownHeading}` : shownHeading) : name || heading);
+  if (!path && anchor) return `[${escText(shown)}](${anchor})`; // [[#Heading]] in this note
+  if (r && r.type === 'note' && r.url) return `[${escText(shown)}](${r.url}${anchor})`;
   return escText(shown);
 }
 
 function mdlink(whole, label, dest, embed, ctx, fileToken) {
   let d = dest.trim().replace(/^<|>$/g, '');
-  // Addresses elsewhere, on the site, and in-page anchors stay as they are.
-  if (!d || /^[a-z][a-z0-9+.-]*:/i.test(d) || d.startsWith('#') || d.startsWith('/')) return whole;
+  // ![alt|300](x.png): Obsidian's picture size.
+  let size = '';
+  const sized = /^(.*?)\|(\d{1,4}(?:x\d{1,4})?)$/.exec(label);
+  if (embed && sized) {
+    label = sized[1];
+    size = sized[2];
+  }
+  // [text](#Some%20heading): a heading in this note.
+  if (d.startsWith('#')) {
+    let h = d.slice(1);
+    try {
+      h = decodeURIComponent(h);
+    } catch (e) {
+      /* keep as written */
+    }
+    return `[${label}](#${headingSlug(h)})`;
+  }
+  // Addresses elsewhere and on the site stay as they are.
+  if (!d || /^[a-z][a-z0-9+.-]*:/i.test(d) || d.startsWith('/')) return size ? whole.replace(/\|\d{1,4}(?:x\d{1,4})?\]/, ']').replace(/\)$/, ` "=${size}")`) : whole;
   try {
     d = decodeURIComponent(d);
   } catch (e) {
     /* keep as written */
   }
-  const r = ctx.resolve(d.split('#')[0]);
-  if (r && r.type === 'file') return fileRef(r, embed, label || r.basename, fileToken);
-  if (r && r.type === 'note' && r.url) return `[${label || escText(r.title)}](${r.url})`;
+  const [path, heading] = d.split('#');
+  const r = ctx.resolve(path);
+  if (r && r.type === 'file') return fileRef(r, embed, label || r.basename, fileToken, size);
+  if (r && r.type === 'note' && r.url) return `[${label || escText(r.title)}](${r.url}${heading ? `#${headingSlug(heading)}` : ''})`;
   return label || (r ? escText(r.title) : '');
 }
 
-function fileRef(r, embed, label, fileToken) {
+function fileRef(r, embed, label, fileToken, size) {
   const ext = String(r.ext).toLowerCase();
   if (!FILE_TYPES[ext]) return escText(label);
   const token = fileToken({ key: r.key || r.path || r.basename + '.' + ext, ext, read: r.read });
-  if (embed && IMAGE.has(ext)) return `![${escText(label)}](${token})`;
+  if (embed && SHOWN.has(ext)) return `![${escText(label)}](${token}${size ? ` "=${size}"` : ''})`;
   return `[${escText(label)}](${token})`;
+}
+
+/**
+ * Before prepare(): what only Obsidian knows.
+ * - ![[Other note]], ![[Other note#Heading]] and ![[Other note#^block]] put
+ *   that note (or that part of it) in place, in an embedded-object box
+ *   (> [!embed]), as Obsidian shows it; up to three notes deep, never in a loop.
+ * - ```dataview blocks become their results, through Dataview's own API
+ *   (ctx.dataview(query) → Markdown, or null to leave the block as written);
+ *   ```dataviewjs blocks run code, so they are left out (ctx.leftOut is told).
+ * ctx.resolve(path) as for prepare(); a note also has read() → its Markdown.
+ */
+async function expand(source, ctx, depth = 0, seen = new Set()) {
+  const text = stripFrontmatter(String(source).replace(/\r\n?/g, '\n'));
+  const out = [];
+  for (const seg of splitFences(text)) {
+    if (seg.code && seg.info === 'dataview' && ctx.dataview) {
+      const query = seg.text.replace(/^[^\n]*\n/, '').replace(/\n?[ ]{0,3}(`{3,}|~{3,})\s*\n?$/, '');
+      const result = await ctx.dataview(query);
+      out.push(result == null ? seg.text : result.trim() + '\n');
+    } else if (seg.code && seg.info === 'dataviewjs') {
+      if (ctx.leftOut) ctx.leftOut('dataviewjs');
+    } else if (seg.code) {
+      out.push(seg.text);
+    } else {
+      out.push(await embedNotes(seg.text, ctx, depth, seen));
+    }
+  }
+  return out.join('');
+}
+
+async function embedNotes(text, ctx, depth, seen) {
+  const re = new RegExp(`${INLINE_CODE.source}|!\\[\\[([^\\]\\n]+?)\\]\\]`, 'g');
+  const parts = [];
+  let last = 0;
+  for (let m; (m = re.exec(text)); ) {
+    if (m[1] !== undefined) continue; // inline code
+    const inner = m[2];
+    const target = inner.split('|')[0].trim();
+    const hash = target.indexOf('#');
+    const path = hash < 0 ? target : target.slice(0, hash);
+    const part = hash < 0 ? '' : target.slice(hash + 1);
+    const r = path ? ctx.resolve(path) : null;
+    if (!r || r.type !== 'note' || !r.read) continue; // pictures and files: prepare() does those
+    parts.push(text.slice(last, m.index));
+    last = m.index + m[0].length;
+    const key = `${r.key || r.title}#${part}`;
+    const titled = part ? `${r.title} > ${part.replace(/^\^/, '')}` : r.title;
+    const head = `> [!embed] ${r.url ? `[${escText(titled)}](${r.url}${part && !part.startsWith('^') ? `#${headingSlug(part)}` : ''})` : escText(titled)}`;
+    if (depth >= MAX_EMBED_DEPTH || seen.has(key)) {
+      parts.push(`\n${head}\n`);
+      continue;
+    }
+    let body = stripFrontmatter(String(await r.read()).replace(/\r\n?/g, '\n'));
+    body = part.startsWith('^') ? blockOf(body, part.slice(1)) : part ? sectionOf(body, part) : body;
+    const inner2 = await expand(body, ctx, depth + 1, new Set([...seen, key]));
+    const quoted = inner2.trim().split('\n').map((l) => (l ? `> ${l}` : '>')).join('\n');
+    // An embed stands as its own block, whatever was around it on the line.
+    parts.push(`\n${head}\n${quoted}\n\n`);
+  }
+  parts.push(text.slice(last));
+  return parts.join('');
+}
+
+/** The part of a note under one heading, down to the next heading as big or bigger. */
+function sectionOf(md, heading) {
+  const want = headingSlug(heading);
+  const lines = md.split('\n');
+  const at = lines.findIndex((l) => {
+    const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
+    return h && headingSlug(h[2]) === want;
+  });
+  if (at < 0) return '';
+  const level = /^(#{1,6})/.exec(lines[at])[1].length;
+  let end = lines.length;
+  for (let i = at + 1; i < lines.length; i++) {
+    const h = /^(#{1,6})\s/.exec(lines[i]);
+    if (h && h[1].length <= level) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(at, end).join('\n');
+}
+
+/** The paragraph or list item that ends in ^id. */
+function blockOf(md, id) {
+  const lines = md.split('\n');
+  const at = lines.findIndex((l) => new RegExp(`(^|\\s)\\^${id.replace(/[^\w-]/g, '')}\\s*$`).test(l));
+  if (at < 0) return '';
+  if (/^\s*([-*+]|\d+[.)])\s/.test(lines[at])) return lines[at];
+  let start = at;
+  while (start > 0 && lines[start - 1].trim() !== '') start--;
+  return lines.slice(start, at + 1).join('\n');
 }
 
 async function hashName(bytes, ext) {
@@ -187,7 +344,7 @@ async function hashName(bytes, ext) {
   return `${hex}.${ext === 'jpeg' ? 'jpg' : ext}`;
 }
 
-const pure = { prepare, finish, slugBase, newSlug, slugFromUrl, hashName, splitFences, FILE_TYPES };
+const pure = { prepare, expand, finish, slugBase, newSlug, slugFromUrl, headingSlug, hashName, splitFences, FILE_TYPES };
 
 // ------------------------------------------------------------ the plugin
 
@@ -333,14 +490,33 @@ if (!obsidian) {
         }
         const slug = known || newSlug(title);
         const source = await this.app.vault.read(file);
-        const prepared = prepare(source, {
-          resolve: (link) => {
-            const dest = this.app.metadataCache.getFirstLinkpathDest(link, file.path);
-            if (!dest) return null;
-            if (dest.extension === 'md') return { type: 'note', title: dest.basename, url: slugFromUrl(this.fm(dest)[PROP]) ? String(this.fm(dest)[PROP]).trim() : null };
-            return { type: 'file', key: dest.path, ext: dest.extension, basename: dest.basename, read: () => this.app.vault.readBinary(dest) };
-          },
+        const resolve = (link) => {
+          const dest = this.app.metadataCache.getFirstLinkpathDest(link, file.path);
+          if (!dest) return null;
+          if (dest.extension === 'md') {
+            const url = slugFromUrl(this.fm(dest)[PROP]) ? String(this.fm(dest)[PROP]).trim() : null;
+            return { type: 'note', key: dest.path, title: dest.basename, url, read: () => this.app.vault.cachedRead(dest) };
+          }
+          return { type: 'file', key: dest.path, ext: dest.extension, basename: dest.basename, read: () => this.app.vault.readBinary(dest) };
+        };
+        // Embedded notes and Dataview first (only Obsidian knows them), then the rest.
+        const leftOut = new Set();
+        const dv = this.app.plugins && this.app.plugins.plugins && this.app.plugins.plugins.dataview && this.app.plugins.plugins.dataview.api;
+        const expanded = await expand(source, {
+          resolve,
+          dataview: dv && typeof dv.queryMarkdown === 'function'
+            ? async (query) => {
+                try {
+                  const r = await dv.queryMarkdown(query, file.path);
+                  return r && r.successful ? String(r.value) : null;
+                } catch (e) {
+                  return null;
+                }
+              }
+            : null,
+          leftOut: (what) => leftOut.add(what),
         });
+        const prepared = prepare(expanded, { resolve });
         // Files: named by their content; only those the site doesn't have yet are sent.
         const there = await this.call('GET', `/v1/notes/${slug}`);
         if (there.status !== 200 && there.status !== 404) throw new Error(this.why(there));
@@ -365,7 +541,8 @@ if (!obsidian) {
         if (fm[PROP] !== url) await this.app.fileManager.processFrontMatter(file, (f) => (f[PROP] = url));
         await this.copy(url);
         note.hide();
-        new Notice(`${put.status === 201 ? 'Published' : 'Updated'}: ${url}\nLink copied.`, 8000);
+        const skipped = leftOut.has('dataviewjs') ? '\nDataviewJS blocks were left out: they run code, which a web page can’t.' : '';
+        new Notice(`${put.status === 201 ? 'Published' : 'Updated'}: ${url}\nLink copied.${skipped}`, 8000);
       } catch (e) {
         note.hide();
         new Notice(`Not published. ${e.message}`, 10000);

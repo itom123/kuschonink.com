@@ -14,6 +14,7 @@
 //   A note sent with `listed: true` may be indexed. docs/NOTES.md.
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
+import { math, mathHtml } from 'micromark-extension-math';
 
 export const PAGE_PREFIX = '/n';
 export const API_PREFIX = '/v1/notes';
@@ -22,7 +23,8 @@ export const SHELL_PATH = '/n/shell';
 /** The publishing key's least length. */
 export const MIN_TOKEN = 32;
 export const MAX_MARKDOWN = 1024 * 1024;
-export const MAX_FILE = 20 * 1024 * 1024;
+/** Under the Workers request limit (100 MB), for short films. */
+export const MAX_FILE = 95 * 1024 * 1024;
 export const MAX_FILES = 200;
 const MAX_TITLE = 200;
 
@@ -39,9 +41,9 @@ const NOINDEX_META = '<meta name="robots" content="noindex, nofollow, noarchive"
 
 /** A note's address: lower-case letters, digits and single hyphens, 3 to 80 characters. */
 export const SLUG = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,79}$/;
-/** A picture's name: what the plugin names it (a hash and an extension). */
+/** A file's name: what the plugin names it (a hash and an extension). */
 const FILE = /^[a-z0-9][a-z0-9_-]{0,63}\.([a-z0-9]{2,5})$/;
-/** What a note may carry, by extension. Never SVG or HTML: they could run scripts on the site's address. */
+/** What a note may carry, by extension: pictures, PDFs, video and audio. Never SVG or HTML: they could run scripts on the site's address. */
 export const FILE_TYPES: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -50,6 +52,12 @@ export const FILE_TYPES: Record<string, string> = {
   webp: 'image/webp',
   avif: 'image/avif',
   pdf: 'application/pdf',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
 };
 
 export interface NoteObject {
@@ -60,7 +68,7 @@ export interface NoteObject {
 }
 /** The part of an R2 bucket this file uses. */
 export interface NotesBucket {
-  get(key: string): Promise<NoteObject | null>;
+  get(key: string, options?: { range?: { offset: number; length: number } }): Promise<NoteObject | null>;
   head(key: string): Promise<{ size: number } | null>;
   put(key: string, value: ArrayBuffer | string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   delete(keys: string | string[]): Promise<unknown>;
@@ -148,21 +156,38 @@ async function file(req: Request, slug: string, name: string, deps: NotesDeps): 
   const m = FILE.exec(name);
   const type = m && FILE_TYPES[m[1]];
   if (!type) return notFound(new URL(req.url), deps);
-  const obj = await deps.bucket!.get(fileKey(slug, name));
+  const key = fileKey(slug, name);
+  const headers: Record<string, string> = {
+    'content-type': type,
+    'accept-ranges': 'bytes',
+    // Names are content hashes, but a withdrawn note's files should go too: an hour at most.
+    'cache-control': 'public, max-age=3600',
+    'x-robots-tag': ROBOTS,
+    'x-content-type-options': 'nosniff',
+    // Opened on its own, a file can't run anything as the site.
+    'content-security-policy': "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+    ...(type === 'application/pdf' ? { 'content-disposition': `inline; filename="${name}"` } : {}),
+  };
+  // A player asks for pieces of a film (one byte range at a time) to start and to seek.
+  const asked = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range')?.trim() ?? '');
+  if (asked && (asked[1] || asked[2])) {
+    const head = await deps.bucket!.head(key);
+    if (!head) return notFound(new URL(req.url), deps);
+    const size = head.size;
+    const start = asked[1] ? Number(asked[1]) : Math.max(0, size - Number(asked[2]));
+    let end = asked[1] && asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1;
+    if (!asked[1]) end = size - 1;
+    if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${size}` } });
+    const part = await deps.bucket!.get(key, { range: { offset: start, length: end - start + 1 } });
+    if (!part) return notFound(new URL(req.url), deps);
+    return new Response(req.method === 'HEAD' ? null : part.body, {
+      status: 206,
+      headers: { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1) },
+    });
+  }
+  const obj = await deps.bucket!.get(key);
   if (!obj) return notFound(new URL(req.url), deps);
-  return new Response(req.method === 'HEAD' ? null : obj.body, {
-    headers: {
-      'content-type': type,
-      'content-length': String(obj.size),
-      // Names are content hashes, but a withdrawn note's pictures should go too: an hour at most.
-      'cache-control': 'public, max-age=3600',
-      'x-robots-tag': ROBOTS,
-      'x-content-type-options': 'nosniff',
-      // Opened on its own, a file can't run anything as the site.
-      'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
-      ...(type === 'application/pdf' ? { 'content-disposition': `inline; filename="${name}"` } : {}),
-    },
-  });
+  return new Response(req.method === 'HEAD' ? null : obj.body, { headers: { ...headers, 'content-length': String(obj.size) } });
 }
 
 async function load(bucket: NotesBucket, slug: string): Promise<StoredNote | null> {
@@ -222,15 +247,63 @@ export function describe(markdown: string, title: string): string {
 }
 
 /**
- * Markdown to HTML. GitHub-flavoured (tables, task lists, footnotes,
- * strikethrough, autolinks) with no raw HTML and no unsafe link protocols,
- * then two Obsidian habits: callouts (> [!note] Title) and ==highlights==.
+ * Markdown to HTML, read the way Obsidian reads it. GitHub-flavoured (tables,
+ * task lists, footnotes, strikethrough, autolinks) plus maths, with no raw
+ * HTML and no unsafe link protocols. Then Obsidian's habits on top: callouts
+ * (foldable ones too), ==highlights==, #tags, heading anchors for [[Note#Heading]]
+ * links, picture sizes (![[x.png|300]]) and video or audio files shown as
+ * players. Mermaid diagrams and code colours are drawn in the reader's browser
+ * (src/scripts/notes.ts); without JavaScript they stay readable as code.
+ * Everything here runs when a note is read, so a change applies at once to
+ * every note already published.
  */
 export function render(markdown: string): string {
-  let html = micromark(markdown, { extensions: [gfm()], htmlExtensions: [gfmHtml()] });
+  let html = micromark(obsidianMath(markdown), {
+    extensions: [gfm(), math()],
+    htmlExtensions: [gfmHtml(), mathHtml({ output: 'mathml', throwOnError: false })],
+  });
   html = callouts(html);
-  html = outsideCode(html, (t) => t.replace(/==([^=<>\n]+?)==/g, '<mark>$1</mark>'));
-  return html.replace(/<img /g, '<img loading="lazy" decoding="async" ');
+  html = outsideCode(html, (t) => tags(t.replace(/==([^=<>\n]+?)==/g, '<mark>$1</mark>')));
+  html = headingIds(html);
+  return media(html);
+}
+
+/**
+ * Obsidian's rules for dollars, before micromark sees them: `$x$` is maths
+ * only with no space just inside either dollar and no digit straight after
+ * the closing one, so "$5 and $10" stays text; `$$…$$` alone on a line is
+ * shown as a block. Code (fenced or inline) is left alone.
+ */
+export function obsidianMath(md: string): string {
+  const out: string[] = [];
+  let fence: string | null = null;
+  let prose: string[] = [];
+  const flush = () => {
+    if (prose.length) out.push(dollars(prose.join('\n')));
+    prose = [];
+  };
+  for (const line of md.split('\n')) {
+    const f = /^(?:\s*>)*\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      out.push(line);
+      if (f && f[0] === fence[0] && f.length >= fence.length) fence = null;
+    } else if (f) {
+      flush();
+      fence = f;
+      out.push(line);
+    } else prose.push(line);
+  }
+  flush();
+  return out.join('\n');
+}
+
+function dollars(text: string): string {
+  // $$…$$ alone on a line (inside quotes too) becomes a display block.
+  let t = text.replace(/^((?:[ \t]*>)*[ \t]*)\$\$(?!\$)(.+?)\$\$[ \t]*$/gm, (_m, pre: string, body: string) => `${pre}$$\n${pre}${body.trim()}\n${pre}$$`);
+  // Keep inline code, escaped dollars, $$ and valid $…$ as they are; escape any other $.
+  // A pair of dollars never reaches across a backtick: code wins, as in Obsidian.
+  t = t.replace(/(`+)[\s\S]*?\1|\\\$|\$\$|\$(?=[^\s$`])(?:\\.|[^$\\\n`])*?[^\s\\$`]\$(?!\d)|\$/g, (m) => (m === '$' ? '\\$' : m));
+  return t;
 }
 
 /** Obsidian's callout types → the system icon a Windows 98 message box would show. */
@@ -238,26 +311,82 @@ const CALLOUT_ICON: Record<string, string> = {
   warning: 'warning', caution: 'warning', attention: 'warning',
   danger: 'error', error: 'error', bug: 'error', failure: 'error', fail: 'error', missing: 'error',
   question: 'question', help: 'question', faq: 'question',
+  embed: 'document',
 };
 
 /**
  * > [!type] Title → a Windows 98 group box: the title on its etched frame and
- * the system icon beside the text, as in a message box. micromark has already
- * escaped the title.
+ * the system icon beside the text, as in a message box. [!type]- starts
+ * folded and [!type]+ open: the reader's browser adds the tree-view +/- box
+ * (src/scripts/notes.ts); without JavaScript it stays open. [!embed] is a note
+ * embedded in another (the plugin's ![[Note]]). micromark has already escaped
+ * the title, or made the link in it.
  */
 function callouts(html: string): string {
-  return html.replace(/<blockquote>\n<p>\[!([A-Za-z][\w-]{0,30})\][+-]?(?:[ \t]+([^\n]*?))?(\n|<\/p>)/g, (_m, type: string, title: string | undefined, end: string) => {
+  return html.replace(/<blockquote>\n<p>\[!([A-Za-z][\w-]{0,30})\]([+-]?)(?:[ \t]+([^\n]*?))?(\n|<\/p>)/g, (_m, type: string, fold: string, title: string | undefined, end: string) => {
     const kind = type.toLowerCase();
     const label = title?.trim() || kind.charAt(0).toUpperCase() + kind.slice(1);
     const icon = CALLOUT_ICON[kind] ?? 'info';
-    return `<blockquote class="callout" data-callout="${kind}">\n<p class="callout-title">${label}</p><span class="ico ico-${icon} callout-icon" aria-hidden="true"></span>\n${end === '\n' ? '<p>' : ''}`;
+    const folds = fold ? ` data-fold="${fold === '-' ? 'closed' : 'open'}"` : '';
+    return `<blockquote class="callout" data-callout="${kind}"${folds}>\n<p class="callout-title">${label}</p><span class="ico ico-${icon} callout-icon" aria-hidden="true"></span>\n${end === '\n' ? '<p>' : ''}`;
   });
 }
 
-/** Apply `fn` to text only: never inside tags, <code> or <pre>. */
+/** #tag → a tag, as Obsidian shows it (in text only; never in code or addresses). */
+function tags(text: string): string {
+  return text.replace(/(^|[\s(])#((?:[\p{L}_/-]|\p{N}+[\p{L}_/-])[\p{L}\p{N}_/-]*)/gu, '$1<span class="tag">#$2</span>');
+}
+
+/** A heading's anchor, the same way the plugin writes [[Note#Heading]] links. */
+export function headingSlug(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/g, '-');
+}
+
+const decode = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+
+function headingIds(html: string): string {
+  const seen = new Map<string, number>();
+  return html.replace(/<h([1-6])>([\s\S]*?)<\/h\1>/g, (_m, n: string, inner: string) => {
+    const base = headingSlug(decode(inner.replace(/<[^>]*>/g, ''))) || 'section';
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return `<h${n} id="${count ? `${base}-${count}` : base}">${inner}</h${n}>`;
+  });
+}
+
+const VIDEO = /\.(mp4|webm)(?:[?#]|$)/i;
+const AUDIO = /\.(mp3|m4a|wav|ogg)(?:[?#]|$)/i;
+const attrOf = (attrs: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)?.[1];
+
+/**
+ * Pictures: lazy, and sized when the note says so (the plugin turns
+ * ![[x.png|300]] into a title of "=300" or "=300x200"). Video and audio files
+ * become players.
+ */
+function media(html: string): string {
+  return html.replace(/<img ([^>]*?)\s*\/?>/g, (_m, attrs: string) => {
+    const src = attrOf(attrs, 'src') ?? '';
+    const alt = attrOf(attrs, 'alt') ?? '';
+    const title = attrOf(attrs, 'title') ?? '';
+    const size = /^=(\d{1,4})(?:x(\d{1,4}))?$/.exec(title);
+    const dims = size ? ` width="${size[1]}"${size[2] ? ` height="${size[2]}"` : ''}` : '';
+    const label = alt ? ` aria-label="${alt}"` : '';
+    if (VIDEO.test(src)) return `<video class="note-video" controls preload="metadata" src="${src}"${label}${dims}></video>`;
+    if (AUDIO.test(src)) return `<audio class="note-audio" controls preload="metadata" src="${src}"${label}></audio>`;
+    const keep = size ? attrs.replace(/\s*\btitle="[^"]*"/, '') : attrs;
+    return `<img loading="lazy" decoding="async" ${keep}${dims} />`;
+  });
+}
+
+/** Apply `fn` to text only: never inside tags, <code>, <pre> or maths. */
 function outsideCode(html: string, fn: (text: string) => string): string {
   return html
-    .split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<[^>]*>)/)
+    .split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<math[\s\S]*?<\/math>|<[^>]*>)/)
     .map((part, i) => (i % 2 ? part : fn(part)))
     .join('');
 }

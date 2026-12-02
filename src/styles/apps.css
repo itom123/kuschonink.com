@@ -187,7 +187,9 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 .wordpad li > p { margin-bottom: 0.4em; }
 /* Quotations: Word's Block Text, half an inch in from both sides. */
 .wordpad blockquote { margin: 0 calc(var(--wp-inch) / 2) 1em; padding: 0; }
-.wordpad img { display: block; max-width: 100%; max-height: 80vh; width: auto; height: auto; margin: 0 0 1em; }
+.wordpad img { display: block; max-width: 100%; max-height: 80vh; height: auto; margin: 0 0 1em; }
+/* A picture sized in Obsidian (![[x.png|300]]) keeps its width; others take their own. */
+.wordpad img:not([width]) { width: auto; }
 .wordpad hr { margin: 1em 0; }
 
 /* Code: Courier New, as WordPad would show it; blocks in a sunken text box. */
@@ -220,6 +222,45 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 .wordpad .data-footnote-backref { font-size: 0; text-decoration: none; }
 .wordpad .data-footnote-backref::after { content: "^"; font-size: 13px; }
 .wordpad sup { line-height: 0; }
+
+/* Foldable callouts: the Windows 98 tree-view box (+ folded, − open) before
+   the title. Folded, the group box keeps only its frame and title. */
+.wordpad .callout-fold {
+  display: inline-block; width: 9px; min-width: 0; height: 9px; min-height: 0; margin: 0 4px 0 0; padding: 0; vertical-align: -1px;
+  border: 1px solid #808080; box-shadow: none; background: #fff linear-gradient(#000 0 0) center / 5px 1px no-repeat; cursor: pointer;
+}
+.wordpad .callout[data-fold="closed"] .callout-fold { background: #fff linear-gradient(#000 0 0) center / 5px 1px no-repeat, linear-gradient(#000 0 0) center / 1px 5px no-repeat; }
+.wordpad .callout-fold:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
+.wordpad .callout[data-fold="closed"] { padding: 6px 14px 0; min-height: 6px; }
+.wordpad .callout[data-fold="closed"] > :not(.callout-title) { display: none; }
+
+/* Maths: MathML in Times, as Word 97's Equation Editor set it; display maths centred. */
+.wordpad math { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; font-size: 1.05em; }
+.wordpad .math-display { margin: 0 0 1em; overflow-x: auto; overflow-y: hidden; text-align: center; }
+.wordpad .katex-error { font-family: "Courier New", monospace; }
+
+/* #tags: navy, as the 98 selection colour. */
+.wordpad .tag { color: #000080; }
+
+/* Mermaid: a drawing on the page, black lines on white (src/scripts/notes.ts). */
+.wordpad .note-diagram { margin: 0 0 1em; overflow-x: auto; text-align: center; }
+.wordpad .note-diagram svg { max-width: 100%; height: auto; }
+/* Word 97 drawings had no drop shadows. */
+.wordpad .note-diagram svg [filter], .wordpad .note-diagram svg .node > * { filter: none !important; }
+.wordpad pre.note-diagram-error::before { content: attr(data-error); display: block; margin-bottom: 4px; font: 11px var(--ui-font); color: #800000; }
+
+/* Video and audio from the vault: the browser's own player in a sunken frame. */
+.wordpad .note-video { display: block; max-width: 100%; height: auto; margin: 0 0 1em; background: #000; box-shadow: inset -1px -1px #fff, inset 1px 1px #808080; }
+.wordpad .note-audio { display: block; width: min(100%, 360px); margin: 0 0 1em; }
+
+/* Code colours: Visual Basic 6's editor (keywords blue, comments green). */
+.wordpad .hljs-keyword, .wordpad .hljs-literal, .wordpad .hljs-built_in, .wordpad .hljs-type, .wordpad .hljs-selector-tag { color: #0000ff; }
+.wordpad .hljs-comment, .wordpad .hljs-quote { color: #008000; }
+.wordpad .hljs-string, .wordpad .hljs-regexp, .wordpad .hljs-symbol, .wordpad .hljs-char, .wordpad .hljs-name, .wordpad .hljs-tag { color: #800000; }
+.wordpad .hljs-attr, .wordpad .hljs-attribute, .wordpad .hljs-variable, .wordpad .hljs-template-variable { color: #ff0000; }
+.wordpad .hljs-meta, .wordpad .hljs-doctag { color: #808080; }
+.wordpad .hljs-addition { background: #c0ffc0; }
+.wordpad .hljs-deletion { background: #ffc0c0; }
 
 @media (max-width: 700px) {
   .app-window[data-app="notes"] { --wp-gutter: 14px; }
