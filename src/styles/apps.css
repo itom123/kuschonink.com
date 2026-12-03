@@ -277,6 +277,8 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 .naming summary { cursor: pointer; color: #000080; }
 .naming details label { margin: 8px 0; }
 .naming .naming-key[hidden] { display: none; }
+.naming [data-script], .naming .naming-review, .naming .naming-review p { margin: 0 0 8px; }
+.naming-result small { display: block; margin-top: 6px; }
 .naming [data-read-status] { margin: 6px 0 0; }
 @media (pointer: coarse) { .naming :is(input, textarea) { font-size: 16px; } }
 
