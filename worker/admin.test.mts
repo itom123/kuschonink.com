@@ -272,5 +272,14 @@ async function seed(w: W, o: Partial<Suggestion> = {}, ref = 'S-AAAA') {
   check('…a refused fire is an error (the caller shows it)', threw.includes('429'), threw);
 }
 
+{
+  let accessed = 0;
+  const w = world({ glaud: async (action) => { accessed++; return Response.json({ action }); } });
+  check('Glaud owner routes refuse a guest', (await call(w, '/glaud/overview')).status === 401 && accessed === 0);
+  const { cookie } = await logOn(w);
+  check('Glaud requests use the site admin session', (await call(w, '/glaud/overview', { cookie })).body.action === 'overview');
+  check('Glaud management rejects unknown actions', (await call(w, '/glaud/promote', { cookie, method: 'POST', body: {} })).status === 404);
+  check('Glaud mutations reject another Origin', (await call(w, '/glaud/decision', { cookie, method: 'POST', origin: 'https://evil.example', body: {} })).status === 403);
+}
 console.log(fails ? `${fails} FAILED` : 'all passed');
 if (fails) process.exitCode = 1;

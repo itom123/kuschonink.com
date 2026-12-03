@@ -1,5 +1,6 @@
 /** Same-origin entrance to the existing Glaud service. No bot credentials live here. */
 import { cookieValue, EMAIL_COOKIE, handleGlaudEmail, type GlaudEmailDeps } from './glaud-email.ts';
+import { handleAccessRequest } from './glaud-access.ts';
 const PREFIX = '/glaud/app/';
 // Glaud's tunnel terminates in Singapore. Use its fixed regional hostname;
 // the shared connect hostname follows the fleet's changing API DNS route.
@@ -12,6 +13,7 @@ export interface GlaudDeps {
   fetch(request: Request): Promise<Response>;
   allow?(key: string): Promise<boolean>;
   email?: Omit<GlaudEmailDeps, 'eligible'>;
+  requestSend?(email: string, code: string): Promise<void>;
 }
 const error = (status: number, code: string) => Response.json({ error: code }, {
   status, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
@@ -31,12 +33,17 @@ export async function handleGlaud(request: Request, deps: GlaudDeps): Promise<Re
   if (!read && (request.headers.get('Origin') !== url.origin || request.headers.get('X-Glaud-Request') !== '1')) {
     return error(403, 'invalid-origin');
   }
-  if (/^api\/auth\/(?:start|email\/(?:start|verify))$/.test(path) && deps.allow && !await deps.allow(request.headers.get('CF-Connecting-IP') || 'unknown')) {
+  if (/^(?:api\/auth\/(?:start|email\/(?:start|verify))|api\/access\/request\/(?:start|verify))$/.test(path) && deps.allow && !await deps.allow(request.headers.get('CF-Connecting-IP') || 'unknown')) {
     return error(429, 'busy');
   }
   const length = request.headers.get('Content-Length');
   const limit = request.method === 'PUT' && /^api\/uploads\/[a-f0-9]{32}$/.test(path) ? 4 * 1024 * 1024 : 64 * 1024;
   if (length !== null && (!/^\d+$/.test(length) || Number(length) > limit)) return error(413, 'too-large');
+  if (path.startsWith('api/access/')) {
+    if (!['api/access/request/start', 'api/access/request/verify'].includes(path)) return error(404, 'not-found');
+    if (!deps.email) return error(503, 'email-unavailable');
+    return handleAccessRequest(request, path.split('/').pop()!, { auth: deps.email.auth, fetch: deps.fetch, send: deps.requestSend || deps.email.send });
+  }
   if (path.startsWith('api/auth/email/')) {
     const action = path.slice('api/auth/email/'.length);
     if (!['key', 'start', 'verify'].includes(action)) return error(404, 'not-found');

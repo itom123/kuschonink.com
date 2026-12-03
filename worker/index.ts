@@ -19,6 +19,7 @@ import kinoJson from '../src/content/kino.json';
 import { loadKino, type KinoFile } from '../src/lib/kino.ts';
 import type { AccessFile } from '../src/lib/guides/types';
 import { ADMIN_PREFIX, adminSession, handleAdmin, type AdminDeps, type OutMail } from './admin';
+import { manageAccess } from './glaud-access.ts';
 import { CONTACT_PATH, handleContact, type Deps, type EmailOut, type TurnstileResult } from './contact';
 import { DRAWING_PATH, handleDrawing } from './drawing';
 import { guideAudience, handleGuides, isGuidesPath, limitKey, MIN_PEPPER, type GuidesDeps } from './guides';
@@ -278,6 +279,8 @@ function routineOf(env: Env): AdminDeps['fireRoutine'] {
 function adminDeps(env: Env): AdminDeps {
   const n = notionOf(env);
   return {
+      glaud: (action, body) => manageAccess(action, body, { auth: glaudAuthOf(env), fetch: request => fetch(request),
+        approveEmail: email => sendGlaudApproval(env, email) }),
     password: () => env.ADMIN_PASSWORD,
     totpSecret: () => env.ADMIN_TOTP_SECRET,
     guard: guardOf(env),
@@ -349,10 +352,10 @@ const notesDeps = (env: Env): NotesDeps => ({
 const DAILY = '17 3 * * *';
 const glaudAuthOf = (env: Env) => env.GUARD.get(env.GUARD.idFromName('glaud-auth'), { locationHint: 'weur' }) as unknown as EmailAuthRpc;
 
-async function sendGlaudCode(env: Env, to: string, code: string): Promise<void> {
+async function sendGlaudCode(env: Env, to: string, code: string, accessRequest = false): Promise<void> {
   if (!env.MAIL_OUT) throw new Error('email-unavailable');
   const mail: EmailOut = { from: { email: 'noreply@kuschonink.com', name: 'Glaud' },
-    subject: 'Glaud sign-in code / Glaud 登录验证码',
+    subject: accessRequest ? 'Glaud access request code / Glaud 申请验证码' : 'Glaud sign-in code / Glaud 登录验证码',
     text: `Your Glaud sign-in code is ${code}. It expires in 10 minutes. Use it only at https://kuschonink.com/glaud. If you did not request this, ignore this email.\n\n你的 Glaud 登录验证码是 ${code}，10 分钟内有效。请仅在 https://kuschonink.com/glaud 使用。若非本人申请，请忽略。`,
     html: `<p>Your Glaud sign-in code / 登录验证码</p><p style="font-size:28px;font-weight:bold">${code}</p><p>Expires in 10 minutes / 10 分钟内有效</p><p>Use only at https://kuschonink.com/glaud. If you did not request this, ignore it.</p>` };
   try { await env.MAIL_OUT.send(forBinding(mail, to)); }
@@ -362,6 +365,17 @@ async function sendGlaudCode(env: Env, to: string, code: string): Promise<void> 
   }
 }
 
+async function sendGlaudApproval(env: Env, to: string): Promise<void> {
+  if (!env.MAIL_OUT) throw new Error('email-unavailable');
+  const mail: EmailOut = { from: { email: 'noreply@kuschonink.com', name: 'Glaud' },
+    subject: 'Your Glaud access is approved / Glaud 使用申请已通过',
+    text: 'Your Glaud access is approved. Sign in with this email address at https://kuschonink.com/glaud. Audio is removed 7 days after processing; transcripts after 30 days.\n\n你的 Glaud 使用申请已通过。请使用此邮箱登录 https://kuschonink.com/glaud。处理完成 7 天后清理音频，30 天后清理逐字稿。',
+    html: '<p>Your Glaud access is approved / Glaud 使用申请已通过。</p><p><a href="https://kuschonink.com/glaud">Sign in / 登录</a></p><p>Audio: 7 days after processing. Transcripts: 30 days. / 处理完成 7 天后清理音频，30 天后清理逐字稿。</p>' };
+  // Do not retry an uncertain send automatically: access is already granted,
+  // and the owner can explicitly retry a failed delivery from the request list.
+  await env.MAIL_OUT.send(forBinding(mail, to));
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -369,6 +383,7 @@ export default {
       fetch: req => fetch(req),
       allow: env.GLAUD_LOGIN_LIMIT ? async key => (await env.GLAUD_LOGIN_LIMIT!.limit({ key })).success : undefined,
       email: env.MAIL_OUT ? { auth: glaudAuthOf(env), send: (email, code) => sendGlaudCode(env, email, code) } : undefined,
+      requestSend: (email, code) => sendGlaudCode(env, email, code, true),
     });
     if (url.pathname === CONTACT_PATH) return handleContact(request, depsFor(env));
     if (url.pathname === DRAWING_PATH) return handleDrawing(request, depsFor(env));

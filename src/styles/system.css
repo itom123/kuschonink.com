@@ -66,6 +66,8 @@ html[data-boot="login"] .boot-login { display: flex; position: absolute; inset: 
 .login-fields p { margin: 0 0 12px; line-height: 15px; }
 .login-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px; margin-bottom: 8px; }
 .login-row input { width: 100%; }
+.login-row[hidden] { display:none; }
+#login-error { color:#800000; overflow-wrap:anywhere; }
 .login-hint { color: #000080; margin-top: 4px !important; }
 .login-buttons { display: flex; flex-direction: column; gap: 6px; }
 @media (max-width: 480px) {

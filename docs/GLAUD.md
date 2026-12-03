@@ -123,3 +123,39 @@ Rollback stops the new retention timer before restoring the previous code,
 configuration and unit. Keep members, preferences and jobs in place. Files
 already removed by the agreed retention policy cannot be restored by a
 code rollback.
+
+## Requests and website administration
+
+The Glaud sign-in screen offers **Request access**. Applicants give a name,
+email and optional reason, then verify that email. The verification code is
+bound to the requesting browser and to the request flow; it cannot sign in
+or create a member session. Pending applicants cannot use recordings.
+
+The owner signs into the normal Xiangyin 98 desktop as Admin/Administrator
+with the existing password and authenticator, then opens **Administration ▸
+Glaud access requests**. No second Glaud login is needed. The queue supports
+approval/rejection, approval-email retry, member linking/revocation and an
+explicit active-member limit. The default remains three; it is never raised
+automatically. The owner can choose 1–50 without changing the service storage
+budgets. Approved applicants receive Glaud membership only, never website
+administration or access to someone else's recordings.
+
+Requests are private rows in `data/members.json`, committed atomically with
+membership and capacity checks. Approval grants access before email is
+sent. A delivery lease prevents concurrent duplicate sends; confirmed sends
+are not repeated. If the provider outcome is uncertain, an explicit owner
+retry may deliver again. Rejection sends no email. Verification and approval
+emails use the existing MAIL_OUT binding. No new shared secret is installed.
+
+The Worker checks the site admin session and signs a separately scoped,
+60-second management proof. It binds method, target and SHA-256 of the exact
+body. Public proxy routes never forward owner-management calls. Glaud pins
+the same public key as before; passwords and authenticator secrets remain
+only in the site's existing Cloudflare secrets. Request-verification proofs
+can submit only the verified email's request, not perform management.
+
+The hourly cleaner also expires request records after 90 days; membership,
+account preferences and the existing audio/transcript policy are separate.
+There are at most 1,000 request records, 1,000 minimal action audit entries,
+and 128 historical member accounts. Raw delivery claims are never returned
+by the administration overview. No request data is committed to Git.

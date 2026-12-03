@@ -31,23 +31,29 @@ import { attr } from '../../lib/i18n';
       <div class="title-bar">
         <div class="title-bar-text" id="login-title"><Bi t={{ en: 'Welcome to Xiangyin 98', zh: '欢迎使用 Xiangyin 98' }} /></div>
         <div class="title-bar-controls">
-          <button type="button" class="tb-btn tb-help" {...attr('aria-label', { en: 'Help', zh: '帮助' })} {...attr('title', { en: 'There is no account: everyone logs on as Guest.', zh: '没有帐户：每个人都以 Guest 身份登录。' })} data-login-help></button>
+          <button type="button" class="tb-btn tb-help" {...attr('aria-label', { en: 'Help', zh: '帮助' })} {...attr('title', { en: 'Guest browses; Administrator manages the site.', zh: 'Guest 浏览网站；Administrator 管理网站。' })} data-login-help></button>
           <button type="button" class="tb-btn tb-close" {...attr('aria-label', { en: 'Close', zh: '关闭' })} {...attr('title', { en: 'Close', zh: '关闭' })} data-login="cancel"></button>
         </div>
       </div>
       <form class="login-body" data-login-form autocomplete="off">
         <span class="ico ico-keys login-keys" aria-hidden="true"></span>
         <div class="login-fields">
-          <p id="login-intro"><Bi t={{ en: 'Everyone logs on to Xiangyin 98 as Guest.', zh: '每个人都以 Guest 身份登录 Xiangyin 98。' }} /></p>
+          <p id="login-intro"><Bi t={{ en: 'Enter Guest to browse, or Administrator to manage Xiangyin 98.', zh: '输入 Guest 浏览网站，或输入 Administrator 进入管理模式。' }} /></p>
           <div class="login-row">
             <label for="login-name"><span data-l="en"><u>U</u>ser name:</span><span data-l="zh" lang="zh-Hans">用户名(<u>U</u>)：</span></label>
-            <input id="login-name" name="user" type="text" value="Guest" readonly aria-readonly="true" maxlength="32" spellcheck="false" autocapitalize="off" autocomplete="off" />
+            <input id="login-name" name="user" type="text" value="Guest" list="login-users" maxlength="32" spellcheck="false" autocapitalize="off" autocomplete="username" />
+            <datalist id="login-users"><option value="Guest" /><option value="Administrator" /></datalist>
           </div>
           <div class="login-row">
             <label for="login-pass"><span data-l="en"><u>P</u>assword:</span><span data-l="zh" lang="zh-Hans">密码(<u>P</u>)：</span></label>
-            <input id="login-pass" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" data-1p-ignore data-lpignore="true" aria-describedby="login-hint" />
+            <input id="login-pass" type="password" name="password" maxlength="200" autocomplete="current-password" aria-describedby="login-hint" disabled />
+          </div>
+          <div class="login-row" id="login-code-row" hidden>
+            <label for="login-code"><span data-l="en">Authenticator:</span><span data-l="zh" lang="zh-Hans">验证码：</span></label>
+            <input id="login-code" name="code" type="text" inputmode="numeric" maxlength="7" autocomplete="one-time-code" aria-label="Authenticator code" disabled />
           </div>
           <p class="login-hint" id="login-hint"><span data-l="en">No password needed: just press <b>OK</b>.</span><span data-l="zh" lang="zh-Hans">不需要密码：直接按<b>确定</b>。</span></p>
+          <p id="login-error" role="alert" aria-live="assertive" hidden></p>
         </div>
         <div class="login-buttons">
           <button type="submit" class="default"><Bi t={{ en: 'OK', zh: '确定' }} /></button>

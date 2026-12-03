@@ -4,48 +4,21 @@
 import { AW } from '../../lib/admin-words';
 import { adminOff, adminOn, api, forget, whoAmI } from './api';
 import { newProject, uploadPicture } from './site';
-import { kus, pick, setText, type Bi } from './ui';
-
-// The admin cookies need the visitor's leave for cookies (consent.ts), as a
-// guide's log-on does: the Information Bar asks if need be, with its general
-// wording, so the public Cookies dialog never names admin mode. Without the
-// desktop it goes ahead: posting the form is asking for the cookie.
-let asking = false;
-async function cookiesAllowed(): Promise<boolean> {
-  const c = kus()?.consent;
-  if (!c) return true;
-  if (asking) return false; // OK pressed again while the bar waits for an answer
-  asking = true;
-  try {
-    return await c.ask('admin');
-  } finally {
-    asking = false;
-  }
-}
+import { kus, pick, setText } from './ui';
 
 export function initAdminHome() {
   for (const root of document.querySelectorAll<HTMLElement>('[data-adm]:not([data-ready])')) {
     root.dataset.ready = '1';
-    const form = root.querySelector<HTMLFormElement>('[data-adm-form]')!;
-    const pass = form.querySelector<HTMLInputElement>('input[name="password"]')!;
-    const code = form.querySelector<HTMLInputElement>('input[name="code"]')!;
-    const ok = form.querySelector<HTMLButtonElement>('[data-adm-ok]')!;
-    const msg = root.querySelector<HTMLElement>('[data-adm-msg]')!;
     const status = root.querySelector<HTMLElement>('[data-adm-status]')!;
-    const say = (b: Bi | null) => {
-      msg.hidden = !b;
-      if (b) setText(msg, b);
-    };
-
     const show = async (fresh = false) => {
       const me = await whoAmI(fresh);
       root.dataset.admState = me.admin ? 'admin' : 'logon';
       if (!me.admin) {
-        adminOff();
-        requestAnimationFrame(() => pass.focus());
+        if (document.documentElement.hasAttribute('data-admin')) adminOff();
+
         return;
       }
-      adminOn();
+      if (!document.documentElement.hasAttribute('data-admin')) adminOn();
       const missing = [
         !me.notion && 'Notion (NOTION_TOKEN)',
         !me.mail && 'email (MAIL_OUT)',
@@ -59,36 +32,12 @@ export function initAdminHome() {
       });
     };
 
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (ok.disabled) return;
-      const c = code.value.replace(/\s/g, '');
-      if (!pass.value || !/^\d{6}$/.test(c)) {
-        say(AW.wrong);
-        (pass.value ? code : pass).focus();
-        return;
-      }
-      if (!(await cookiesAllowed())) return;
-      ok.disabled = true;
-      say(AW.checking);
-      const r = await api('/login', { password: pass.value, code: c });
-      ok.disabled = false;
-      if (r.ok) {
-        pass.value = '';
-        code.value = '';
-        say(null);
-        forget();
-        kus()?.play('ding');
-        await show(true);
-        return;
-      }
-      code.value = '';
-      kus()?.play('chord');
-      const err = r.data.error ?? '';
-      say(err === 'wait' ? AW.wait : err === 'not_configured' ? AW.off : err === 'wrong' ? AW.wrong : AW.failed);
-      if (err === 'wrong') pass.select();
-      pass.focus();
+    root.querySelector('[data-adm-shared-login]')?.addEventListener('click', async () => {
+      const { switchUser } = await import('../desktop/boot');
+      await switchUser('Administrator');
+      await show(true);
     });
+    document.addEventListener('admin:change', () => { if (root.isConnected) void show(); });
 
     root.addEventListener('click', async (e) => {
       const btn = (e.target as Element).closest<HTMLElement>('[data-adm-cmd]');

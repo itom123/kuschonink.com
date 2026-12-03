@@ -8,6 +8,12 @@ import { isAdminPage, whoAmI } from './api';
 
 const pick = (b: { en: string; zh: string }) => (document.documentElement.dataset.lang === 'zh' ? b.zh : b.en);
 let wired = false;
+let checking = false;
+async function recheck() {
+  if (checking || !isAdminPage()) return;
+  checking = true;
+  try { await whoAmI(true); } finally { checking = false; }
+}
 
 function trayKey(on: boolean) {
   const tray = document.getElementById('k98-tray');
@@ -66,9 +72,11 @@ export function initAdminMode() {
     // Whenever windows change (and as the Start menu is opened), point Edit This Page... at the page in front.
     document.addEventListener('wm:change', pointEditLinks);
     document.addEventListener('pointerdown', pointEditLinks, true);
+    setInterval(() => void recheck(), 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void recheck(); });
   }
   apply();
   pointEditLinks();
   // The cookie only says admin mode was on: check it still is.
-  if (isAdminPage()) void whoAmI();
+  if (isAdminPage()) void recheck();
 }

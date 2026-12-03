@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import glaud_common as gc  # noqa: E402
 from botapi import BotApi, BotApiError  # noqa: E402
 from glaud_web import Browser, WebError  # noqa: E402
+from glaud_access import Access, action_proof
 from glaud_members import Members, MemberError, verify_email_proof  # noqa: E402
 from glaud_retention import StorageError, check_storage, storage_usage, expiry  # noqa: E402
 
@@ -1285,6 +1286,7 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(chunk)
             raise ApiError(413, 'too-large')
         raw = self.rfile.read(n)
+        self._raw_body = raw
         if len(raw) != n:
             raise ApiError(400, 'bad-request')
         try:
@@ -1391,6 +1393,26 @@ class Handler(BaseHTTPRequestHandler):
         return jdir, meta
 
     def _api(self, method: str, segs: list[str], query: dict) -> None:
+        if len(segs) == 2 and segs[0] == 'access':
+            action = segs[1]
+            self._need(method, 'GET' if action == 'overview' else 'POST')
+            body = {}
+            if method == 'POST':
+                self.app.browser.csrf(self)
+                body = self._read_body()
+            claims = action_proof(self.headers.get('X-Glaud-Email-Proof', ''), self.app.cfg.get('email_public_key'),
+                                  'request' if action == 'submit' else 'site-admin', method,
+                                  '/glaud/api/access/' + action, self._raw_body if method == 'POST' else b'')
+            access = Access(self.app.members)
+            if action == 'overview':
+                value = access.overview()
+            elif action == 'member':
+                actor = next((self.app.members.get(m['uid']) for m in self.app.members.listing()['members'] if m['active'] and m['admin']), None)
+                value = self.app.members.save_member(actor, body)
+            else:
+                value = access.change(action, body, claims['email'])
+            self._json(200, value)
+            return
         if segs == ['auth', 'email', 'eligible']:
             self._need(method, 'POST')
             self.app.browser.csrf(self)

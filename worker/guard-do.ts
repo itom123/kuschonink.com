@@ -32,4 +32,7 @@ export class Guard extends DurableObject {
   glaudSession(token: string) { return this.glaud.session(token); }
   glaudEnd(token: string) { return this.glaud.end(token); }
   glaudSweep() { return this.glaud.sweep(); }
+  glaudAction(email: string, purpose: 'request' | 'site-admin', method: string, path: string, body: string) { return this.glaud.action(email, purpose, method, path, body); }
+  glaudRequestIssue(email: string) { return this.glaud.issue(email, 'request'); }
+  glaudRequestVerify(email: string, challenge: string, code: string) { return this.glaud.verify(email, challenge, code, 'request'); }
 }
