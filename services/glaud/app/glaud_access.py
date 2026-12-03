@@ -88,6 +88,8 @@ class Access:
                 elif action == 'delivery-claim':
                     if row['status'] != 'approved':
                         raise MemberError(409, 'not-approved')
+                    if not any(m.get('active') and m.get('email') == row['email'] for m in members.values()):
+                        raise MemberError(409, 'access-revoked')
                     if row.get('notification') == 'sent' or row.get('delivery_until', 0) > time.time():
                         return {'send': False, 'notification': row.get('notification')}
                     # Unknown provider outcomes are never retried automatically.

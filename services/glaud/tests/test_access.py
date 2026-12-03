@@ -67,6 +67,18 @@ class TestRequests(f.TmpMixin, unittest.TestCase):
             self.access.change('submit', {'email': 'different@example.test', 'name': 'X'}, 'owner@example.test')
         self.assertEqual(len(self.members.listing()['members']), 1)
 
+    def test_revocation_blocks_a_later_approval_email(self):
+        self.submit(); rid = self.request()['id']
+        self.access.change('capacity', {'limit': 2})
+        self.access.change('decision', {'id': rid, 'decision': 'approve'})
+        state = self.members.read()
+        for member in state['members'].values():
+            if member.get('email') == 'applicant@example.test': member['active'] = False
+        f.gc.atomic_write_json(self.members.path, state)
+        with self.assertRaises(MemberError) as error:
+            self.access.change('delivery-claim', {'id': rid})
+        self.assertEqual(error.exception.code, 'access-revoked')
+
     @unittest.skipIf(f.sys.platform == 'win32', 'real flock required')
     def test_concurrent_approvals_cannot_exceed_capacity(self):
         self.submit('first@example.test'); self.submit('second@example.test')

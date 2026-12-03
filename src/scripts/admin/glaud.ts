@@ -13,6 +13,7 @@ const errors: Record<string, Bi> = {
   'email-immutable': word('An established email cannot be reassigned. Add a new account instead.', '已设置的邮箱不可转交给他人，请添加新账号。'),
   'already-invited': word('This email already belongs to an account.', '此邮箱已绑定账号。'),
   'bad-limit': word('Choose a limit from 1 to 50.', '人数上限须为 1 至 50。'),
+  'access-revoked': word('This account was revoked. Restore its access before sending an approval email.', '此账号已停用，请先恢复访问权限，再发送通过邮件。'),
 };
 export function initGlaudAdmin() {
   document.querySelectorAll<HTMLElement>('[data-glaud-admin]:not([data-ready])').forEach(root => {
@@ -68,7 +69,9 @@ export function initGlaudAdmin() {
         if (row.status === 'pending') card.append(button(word('Reject', '拒绝'), () => void run('decision', { id: row.id, decision: 'reject' })));
         if (row.status === 'approved') {
           card.append(el('p', {}, statusWord(row.notification)));
-          if (row.notification !== 'sent') card.append(button(word('Retry approval email', '重试发送通过邮件'), () => void run('retry', { id: row.id })));
+          const admitted = data!.members.some(m => m.active && m.email === row.email);
+          if (!admitted) card.append(el('p', {}, word('Membership is currently revoked.', '此成员当前已停用。')));
+          if (row.notification !== 'sent') card.append(button(word('Retry approval email', '重试发送通过邮件'), () => void run('retry', { id: row.id }), busy || !admitted));
         }
         list.append(card);
       });
