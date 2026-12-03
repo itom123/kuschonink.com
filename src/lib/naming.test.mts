@@ -1,4 +1,4 @@
-import { canUseEnglishCase, englishTitleCase, formatFilename, nativeScript, parseCitation } from './naming.ts';
+import { canUseEnglishCase, compactReference, englishTitleCase, formatFilename, nativeScript, parseCatalogueFields, parseCitation, parsePastedReference } from './naming.ts';
 
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
@@ -82,4 +82,63 @@ test('keeps ambiguous native credits for review and avoids guessed dates or lang
   equal(nativeScript('記録の 밤'), 'mixed');
   equal(canUseEnglishCase('NASAと月'), false);
   equal(canUseEnglishCase('NASA and the Moon'), true);
+});
+
+const pastedName = (s: string) => {
+  const parts = parsePastedReference(s);
+  return parts && formatFilename(parts).filename;
+};
+
+test('pasted records use the byline, including editors, and discard standalone download metadata', () => {
+  const contents = 'Ada Rowan _ notes towards a garden -- Mira Lane (editor) -- Paper, 2018 -- Field Press';
+  const noise = ' -- isbn13 9780000000000 -- ' + 'd4'.repeat(16) + ' -- reader.example.org';
+  equal(compactReference(contents + noise), contents);
+  equal(compactReference('Title\nMira Lane\nisbn13 9780000000000\n' + 'd4'.repeat(16) + '\n2018'), 'Title\nMira Lane\n2018');
+  equal(pastedName(contents + noise), 'Lane, M_Ada Rowan Notes Towards a Garden_2018');
+  equal(pastedName(contents + noise + '.epub'), 'Lane, M_Ada Rowan Notes Towards a Garden_2018');
+  equal(pastedName('Summer Light -- Alma J Hill -- 2013.pdf'), 'Hill, AJ_Summer Light_2013');
+  equal(compactReference('Summer Light -- Alma Hill -- 2013 -- ' + 'f'.repeat(32) + '.pdf'), 'Summer Light -- Alma Hill -- 2013');
+  equal(pastedName('Summer Light (Volume 8) (Observatory Studies (8)) -- Alma J Hill; Ada Rowan; Chris -- Field Press, 2013'),
+    'Hill, AJ_Summer Light_2013');
+  equal(pastedName('The Glass Garden (Volume 2) -- Lena de la Cruz -- 2016'), 'de la Cruz, L_The Glass Garden Volume 2_2016');
+  equal(pastedName('Le chant de la mer -- Claire Martin -- Paris, 2019'), 'Martin, C_Le chant de la mer_2019');
+});
+
+test('digital compilation date takes precedence over source-edition lists', () => {
+  equal(pastedName('河岸笔记 -- 冯晓兰 -- eBook compilation v2.0 -- 2011-04-06 -- sources 海潮出版社1998版、2004重印 -- example.mobi'),
+    '冯, 晓兰_河岸笔记_2011');
+  equal(pastedName('海面 -- 欧阳星河 -- 版本 v2.1 -- ２０１３年 -- 來源 海星出版社2001年'), '欧阳, 星河_海面_2013');
+  equal(pastedName('港の灯 -- 山田花子 -- 青空書房, ２０１８年'), '山田, 花子_港の灯_2018');
+  equal(pastedName('눈과 길 -- 김서현 -- 바람출판사, 2016년'), '김, 서현_눈과 길_2016');
+  equal(pastedName('海面 -- 徐晓明 -- sources 东岸出版社1998年、2002年'), null);
+  equal(pastedName('海面 -- 李明，胡華 -- 2004'), null);
+  equal(pastedName('港の灯 -- 望月あおい -- 青空書房, 2018'), null);
+  equal(pastedName('Another Work -- Mira Lane -- First edition, 2001 -- New edition, 2004'), null);
+  equal(pastedName('Another Work -- Mira Lane -- isbn13 9780000000000'), null);
+  equal(pastedName('Reed, Alma. The Clockmaker’s Shelf: Notes on Night Work. Arch Press, 2001.'), expected);
+});
+
+test('partial records retain lookup evidence and missing bylines do not shift the publisher into the author field', () => {
+  equal(parseCatalogueFields('The Winter Shore -- Ada May Ellis (editor) -- Field Books')?.family, 'Ellis');
+  equal(parseCatalogueFields('The Winter Shore -- Ada May Ellis (editor) -- Field Books')?.year, '');
+  equal(parseCatalogueFields('The Winter Shore -- Unknown Author -- Field Books -- 2011'), null);
+  equal(parseCatalogueFields('The Winter Shore -- Field Press, New York -- 2011'), null);
+  equal(parseCatalogueFields('The Winter Shore -- isbn13 9780000000000 -- Field Press -- 2011'), null);
+  equal(compactReference('Sources of Light -- Ada Ellis -- 2019 -- Sources: an archive from 1982\n' + 'notes '.repeat(300)), 'Sources of Light -- Ada Ellis -- 2019');
+  equal(compactReference('Title line\nAda Ellis\n2019\n来源版本：1982旧本'), 'Title line\nAda Ellis\n2019');
+});
+
+test('respects explicit metadata labels and distinguishes titles from reversed credits', () => {
+  equal(pastedName('Year: 2017 -- Author: Diana Ray -- Title: June Lane'), 'Ray, D_June Lane_2017');
+  equal(pastedName('Title: June Lane -- Author: Diana Ray -- Year: 2017'), 'Ray, D_June Lane_2017');
+  equal(pastedName('Title: June Lane\r\nYear: 2017\r\nAuthor: Diana Ray'), 'Ray, D_June Lane_2017');
+  equal(pastedName('Diana Ray -- Liana’s Mirror -- 2017'), 'Ray, D_Lianas Mirror_2017');
+  equal(pastedName('By the Sea -- Diana Ray -- 2017'), 'Ray, D_By the Sea_2017');
+  equal(pastedName('Diana Ray and Lina Grace -- By the Sea -- 2017'), 'Ray, D_By the Sea_2017');
+  equal(pastedName('作者：赵云萍 -- 书名：冬天的海岸 -- 年份：2014'), '赵, 云萍_冬天的海岸_2014');
+  equal(pastedName('赵云萍 -- 冬天的海岸 -- 2014'), '赵, 云萍_冬天的海岸_2014');
+  equal(pastedName('Diana Ray -- June Lane -- 2017'), null);
+  equal(pastedName('朱红 -- 王明 -- 2017'), null);
+  equal(pastedName('June Lane -- Unknown Author -- 2017'), null);
+  equal(pastedName('June Lane -- Meadow Press -- 2017'), null);
 });
