@@ -262,6 +262,24 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 .wordpad .hljs-addition { background: #c0ffc0; }
 .wordpad .hljs-deletion { background: #ffc0c0; }
 
+/* WordPad's private reference filename form. */
+.wordpad .naming { margin: 16px 0; font: 13px/1.4 var(--ui-font); }
+.naming :is(fieldset, details, .naming-result) { margin: 0 0 12px; min-width: 0; }
+.naming fieldset { padding: 10px 12px 12px; }
+.naming label { display: grid; gap: 3px; min-width: 0; }
+.naming input, .naming textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.naming textarea { resize: vertical; font: 14px/1.4 var(--ui-font); }
+.naming textarea[readonly] { background: white; font-family: "Courier New", monospace; }
+.naming-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px 12px; }
+.naming-wide { grid-column: 1 / -1; }
+.naming-wide > button { margin-top: 4px; }
+.naming-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.naming summary { cursor: pointer; color: #000080; }
+.naming details label { margin: 8px 0; }
+.naming .naming-key[hidden] { display: none; }
+.naming [data-read-status] { margin: 6px 0 0; }
+@media (pointer: coarse) { .naming :is(input, textarea) { font-size: 16px; } }
+
 @media (max-width: 700px) {
   .app-window[data-app="notes"] { --wp-gutter: 14px; }
   .wp-format, .wp-ruler { display: none; }

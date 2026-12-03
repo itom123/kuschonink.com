@@ -11,6 +11,7 @@
 // Page content script: it may run more than once and only talks to the shell
 // through window.kus98 (docs/DESKTOP.md, "Rules for page content scripts").
 import type { MenuSpec } from './desktop/menu';
+import { initNaming } from './naming';
 
 interface Shell {
   menus?: (el: Element, provider: (name: string) => MenuSpec[] | null) => void;
@@ -47,6 +48,8 @@ export function initNotes(): void {
         });
       }
     }
+    const naming = article.querySelector<HTMLElement>('[data-naming-tool]');
+    if (naming) initNaming(naming);
     folds(article);
     void diagrams(article);
     void colours(article);

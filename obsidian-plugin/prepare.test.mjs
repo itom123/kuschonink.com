@@ -1,7 +1,7 @@
 // npm test: the Obsidian plugin's conversion (obsidian-plugin/kuschonink-publish/main.js).
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { prepare, expand, finish, slugBase, newSlug, slugFromUrl, headingSlug, hashName } = require('./kuschonink-publish/main.js');
+const { prepare, expand, finish, slugBase, newSlug, slugFromUrl, publishingTarget, headingSlug, hashName } = require('./kuschonink-publish/main.js');
 
 let fails = 0;
 const check = (name, ok, got) => {
@@ -10,6 +10,14 @@ const check = (name, ok, got) => {
     console.error(`FAIL ${name}`, got === undefined ? '' : JSON.stringify(got));
   }
 };
+
+const toolPath = '/v1/notes/reference-naming/owner';
+check('private tool always uses protected publishing path', publishingTarget({ 'kuschonink-tool': 'reference-naming' }, 'Tool').path === toolPath);
+check('republish existing owner URL', publishingTarget({ kuschonink: 'https://kuschonink.com/n/reference-naming' }, 'Tool').path === toolPath);
+check('ordinary note keeps its own path', publishingTarget({ kuschonink: 'https://kuschonink.com/n/plain-note' }, 'Other').path === '/v1/notes/plain-note');
+let rejected = false;
+try { publishingTarget({ 'kuschonink-tool': 'reference-naming', kuschonink: 'https://kuschonink.com/n/plain-note' }, 'Tool'); } catch { rejected = true; }
+check('private marker with public address cannot publish', rejected);
 
 const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]).buffer;
 const vault = {

@@ -20,6 +20,7 @@ try {
 
 const PROP = 'kuschonink';
 const LISTED = 'kuschonink-listed';
+const NAMING_TOOL = 'reference-naming';
 const TOKEN_KEY = 'kuschonink-publish:token';
 const DEFAULTS = { site: 'https://kuschonink.com' };
 /** What the site takes (worker/notes.ts FILE_TYPES): pictures, PDFs, video and audio. */
@@ -62,6 +63,18 @@ function newSlug(title) {
   const base = slugBase(title);
   const id = randomId(12);
   return base ? `${base}-${id}` : id;
+}
+
+// The private tool keeps its reserved address even after withdrawal. The extra
+// path segment also makes a private write fail on older, public-only Workers.
+function publishingTarget(fm, title) {
+  const known = slugFromUrl(fm[PROP]);
+  const tool = fm['kuschonink-tool'];
+  if (tool != null && tool !== NAMING_TOOL) throw new Error('Unknown kuschonink-tool. Check the note properties before publishing.');
+  if (tool === NAMING_TOOL && known && known !== NAMING_TOOL) throw new Error('The tool needs its reserved address.');
+  const owner = tool === NAMING_TOOL || known === NAMING_TOOL;
+  const slug = owner ? NAMING_TOOL : known || newSlug(title);
+  return { slug, owner, path: `/v1/notes/${slug}${owner ? '/owner' : ''}` };
 }
 
 /** The slug from a note's `kuschonink` property, or null. */
@@ -344,7 +357,7 @@ async function hashName(bytes, ext) {
   return `${hex}.${ext === 'jpeg' ? 'jpg' : ext}`;
 }
 
-const pure = { prepare, expand, finish, slugBase, newSlug, slugFromUrl, headingSlug, hashName, splitFences, FILE_TYPES };
+const pure = { prepare, expand, finish, slugBase, newSlug, slugFromUrl, publishingTarget, headingSlug, hashName, splitFences, FILE_TYPES };
 
 // ------------------------------------------------------------ the plugin
 
@@ -387,7 +400,7 @@ if (!obsidian) {
       await this.adoptLocalKey();
       this.addRibbonIcon('send', 'Publish to kuschonink.com', () => this.withActive((f) => this.publish(f)));
       this.addCommand({ id: 'publish', name: 'Publish or update the current note', checkCallback: (dry) => this.onNote(dry, (f) => this.publish(f)) });
-      this.addCommand({ id: 'copy-link', name: 'Copy the current note’s public link', checkCallback: (dry) => this.onNote(dry, (f) => this.copyLink(f), true) });
+      this.addCommand({ id: 'copy-link', name: 'Copy the current note’s link', checkCallback: (dry) => this.onNote(dry, (f) => this.copyLink(f), true) });
       this.addCommand({ id: 'unpublish', name: 'Unpublish the current note', checkCallback: (dry) => this.onNote(dry, (f) => this.unpublish(f), true) });
       this.registerEvent(
         this.app.workspace.on('file-menu', (menu, file) => {
@@ -484,18 +497,25 @@ if (!obsidian) {
         const fm = this.fm(file);
         const title = (typeof fm.title === 'string' && fm.title.trim()) || file.basename;
         const known = slugFromUrl(fm[PROP]);
+        const target = publishingTarget(fm, title);
+        if (target.owner && fm[LISTED] === true) throw new Error('The naming tool is private. Remove kuschonink-listed: true.');
         if (!known) {
-          const go = await ask(this.app, 'Publish to kuschonink.com?', [`“${title}” will be readable by anyone who has its link.`, 'It stays out of search engines unless the note has kuschonink-listed: true. Comments (%% … %%) are left out.'], 'Publish');
+          const message = target.owner ? [`“${title}” will open after you sign in as Administrator.`] : [`“${title}” will be readable by anyone who has its link.`, 'It stays out of search engines unless the note has kuschonink-listed: true. Comments (%% … %%) are left out.'];
+          const go = await ask(this.app, 'Publish to kuschonink.com?', message, 'Publish');
           if (!go) return;
         }
-        const slug = known || newSlug(title);
+        const { slug, path } = target;
         const source = await this.app.vault.read(file);
         const resolve = (link) => {
           const dest = this.app.metadataCache.getFirstLinkpathDest(link, file.path);
           if (!dest) return null;
           if (dest.extension === 'md') {
-            const url = slugFromUrl(this.fm(dest)[PROP]) ? String(this.fm(dest)[PROP]).trim() : null;
-            return { type: 'note', key: dest.path, title: dest.basename, url, read: () => this.app.vault.cachedRead(dest) };
+            const props = this.fm(dest);
+            const destSlug = slugFromUrl(props[PROP]);
+            const url = destSlug ? String(props[PROP]).trim() : null;
+            // A protected note embedded in a public one stays a link.
+            const protectedNote = destSlug === NAMING_TOOL || props['kuschonink-tool'] === NAMING_TOOL;
+            return { type: 'note', key: dest.path, title: dest.basename, url, read: protectedNote ? null : () => this.app.vault.cachedRead(dest) };
           }
           return { type: 'file', key: dest.path, ext: dest.extension, basename: dest.basename, read: () => this.app.vault.readBinary(dest) };
         };
@@ -517,8 +537,9 @@ if (!obsidian) {
           leftOut: (what) => leftOut.add(what),
         });
         const prepared = prepare(expanded, { resolve });
+        if (target.owner && prepared.files.length) throw new Error('The private naming tool takes text only.');
         // Files: named by their content; only those the site doesn't have yet are sent.
-        const there = await this.call('GET', `/v1/notes/${slug}`);
+        const there = await this.call('GET', path);
         if (there.status !== 200 && there.status !== 404) throw new Error(this.why(there));
         const have = new Set(there.status === 200 ? there.data.files || [] : []);
         const names = [];
@@ -535,7 +556,7 @@ if (!obsidian) {
           have.add(name);
         }
         const markdown = finish(prepared.markdown, slug, names);
-        const put = await this.call('PUT', `/v1/notes/${slug}`, JSON.stringify({ title, markdown, listed: fm[LISTED] === true, files: [...new Set(names)] }), 'application/json');
+        const put = await this.call('PUT', path, JSON.stringify({ title, markdown, listed: fm[LISTED] === true, files: [...new Set(names)] }), 'application/json');
         if (put.status !== 200 && put.status !== 201) throw new Error(this.why(put));
         const url = put.data.url;
         if (fm[PROP] !== url) await this.app.fileManager.processFrontMatter(file, (f) => (f[PROP] = url));
@@ -558,7 +579,7 @@ if (!obsidian) {
       const go = await ask(this.app, 'Unpublish from kuschonink.com?', [`${fm[PROP]} will stop working at once, and its pictures are deleted from the site. The note in your vault stays as it is.`], 'Unpublish');
       if (!go) return;
       try {
-        const res = await this.call('DELETE', `/v1/notes/${slug}`);
+        const res = await this.call('DELETE', publishingTarget(fm, file.basename).path);
         if (res.status !== 200) throw new Error(this.why(res));
         await this.app.fileManager.processFrontMatter(file, (f) => {
           delete f[PROP];

@@ -2,21 +2,35 @@
 // programs. Page content in a window: idempotent, keeps to its window, and
 // asks the desktop through window.kus98 when it is there (docs/DESKTOP.md).
 import { AW } from '../../lib/admin-words';
+import { attr } from '../../lib/i18n';
 import { adminOff, adminOn, api, forget, whoAmI } from './api';
 import { newProject, uploadPicture } from './site';
-import { kus, pick, setText } from './ui';
+import { el, kus, pick, setText } from './ui';
 
 export function initAdminHome() {
   for (const root of document.querySelectorAll<HTMLElement>('[data-adm]:not([data-ready])')) {
     root.dataset.ready = '1';
     const status = root.querySelector<HTMLElement>('[data-adm-status]')!;
+    const tools = root.querySelector<HTMLUListElement>('.adm-icons')!;
+    const purpose = { en: 'Create a filename from the author, title and year.', zh: '根据作者、标题和年份生成文件名。' };
+    const namingLink = el('a', { class: 'icon', href: '/n/reference-naming', ...attr('title', purpose) },
+      el('span', { class: 'ico ico-documents', 'aria-hidden': 'true' }),
+      el('span', { class: 'icon-label' }, { en: 'Reference filenames', zh: '文献文件命名' }));
+    const shortcut = el('li', {}, namingLink);
+    let revision = 0;
     const show = async (fresh = false) => {
+      const current = ++revision;
       const me = await whoAmI(fresh);
+      if (current !== revision) return;
       root.dataset.admState = me.admin ? 'admin' : 'logon';
       if (!me.admin) {
+        shortcut.remove();
         if (document.documentElement.hasAttribute('data-admin')) adminOff();
-
         return;
+      }
+      if (!shortcut.isConnected) {
+        namingLink.title = pick(purpose);
+        tools.prepend(shortcut);
       }
       if (!document.documentElement.hasAttribute('data-admin')) adminOn();
       const missing = [
@@ -37,7 +51,16 @@ export function initAdminHome() {
       await switchUser('Administrator');
       await show(true);
     });
-    document.addEventListener('admin:change', () => { if (root.isConnected) void show(); });
+    document.addEventListener('admin:change', event => {
+      if (!root.isConnected) return;
+      if ((event as CustomEvent<{ admin: boolean }>).detail.admin) {
+        void show();
+      } else {
+        ++revision;
+        shortcut.remove();
+        root.dataset.admState = 'logon';
+      }
+    });
 
     root.addEventListener('click', async (e) => {
       const btn = (e.target as Element).closest<HTMLElement>('[data-adm-cmd]');
@@ -66,6 +89,6 @@ export function initAdminHome() {
       await show(true);
     });
 
-    void show();
+    void show(true);
   }
 }

@@ -34,6 +34,7 @@ import { routineTrigger } from './routine';
 import { handleSuggest, type SuggestDeps } from './suggest';
 import { ipqsLookup } from './ipqs';
 import { handleNotes, isNotesPath, type NotesBucket, type NotesDeps } from './notes';
+import { extractNaming } from './naming-ag';
 import { handleWhoami, WHOAMI_PATH } from './whoami';
 import { handleGlaud, isGlaudPath } from './glaud';
 import type { EmailAuthRpc } from './glaud-auth';
@@ -119,6 +120,9 @@ interface Env {
   NOTES_TOKEN?: string;
   /** Rate limiting binding: publishing calls per minute per visitor. Optional. */
   NOTES_LIMIT?: RateLimit;
+  NAMING_LIMIT?: RateLimit;
+  NAMING_AG_KEY?: string;
+  NAMING_AG_MODEL?: string;
   GLAUD_LOGIN_LIMIT?: RateLimit;
 }
 
@@ -340,6 +344,16 @@ const whoamiDeps = (env: Env) => ({
 
 /** Notes (worker/notes.ts): no bucket (a preview) means no notes. */
 const notesDeps = (env: Env): NotesDeps => ({
+  naming: {
+    isOwner: (req) => adminSession(req, guardOf(env)),
+    hasSiteKey: !!env.NAMING_AG_KEY?.trim(),
+    extract: (req) => extractNaming(req, {
+      siteKey: env.NAMING_AG_KEY,
+      model: env.NAMING_AG_MODEL,
+      allow: async () => !!(await env.NAMING_LIMIT?.limit({ key: 'reference-naming' }))?.success,
+      fetch,
+    }),
+  },
   bucket: env.NOTES ?? null,
   token: () => env.NOTES_TOKEN,
   assets: (r) => env.ASSETS.fetch(r),

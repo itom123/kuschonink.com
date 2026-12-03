@@ -15,9 +15,11 @@
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import { math, mathHtml } from 'micromark-extension-math';
+import { NAMING_FORM } from './naming-form.ts';
 
 export const PAGE_PREFIX = '/n';
 export const API_PREFIX = '/v1/notes';
+export const NAMING_SLUG = 'reference-naming';
 /** The built page a note is poured into. */
 export const SHELL_PATH = '/n/shell';
 /** The publishing key's least length. */
@@ -76,6 +78,11 @@ export interface NotesBucket {
 }
 
 export interface NotesDeps {
+  naming?: {
+    isOwner: (req: Request) => Promise<boolean>;
+    hasSiteKey: boolean;
+    extract: (req: Request) => Promise<Response>;
+  };
   /** The R2 bucket; null when the binding is missing (publishing and reading are then off). */
   bucket: NotesBucket | null;
   /** The publishing key (a secret, 32+ characters); without it the API is off. */
@@ -105,7 +112,8 @@ export interface StoredNote {
 export const isNotesPath = (p: string) =>
   p === PAGE_PREFIX || p.startsWith(`${PAGE_PREFIX}/`) || p === API_PREFIX || p.startsWith(`${API_PREFIX}/`);
 
-const noteKey = (slug: string) => `notes/${slug}.json`;
+// Older releases can only read the public-by-link notes/ prefix.
+const noteKey = (slug: string) => `${slug === NAMING_SLUG ? 'owner-notes' : 'notes'}/${slug}.json`;
 const fileKey = (slug: string, name: string) => `files/${slug}/${name}`;
 
 const ROBOTS = 'noindex, nofollow, noarchive';
@@ -124,9 +132,25 @@ export async function handleNotes(req: Request, deps: NotesDeps): Promise<Respon
 // ---------------------------------------------------------------- reading
 
 async function page(req: Request, url: URL, deps: NotesDeps): Promise<Response> {
-  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
   const parts = url.pathname.slice(PAGE_PREFIX.length + 1).split('/');
   const slug = parts[0] ?? '';
+  const naming = slug === NAMING_SLUG;
+  if (naming) {
+    const extract = parts.length === 2 && parts[1] === 'extract';
+    if (!(await deps.naming?.isOwner(req))) {
+      if (parts.length === 1 && (req.method === 'GET' || req.method === 'HEAD')) {
+        return new Response(null, { status: 303, headers: { ...API_HEADERS, 'referrer-policy': 'no-referrer', location: '/admin' } });
+      }
+      return fail('sign-in-required', 401);
+    }
+    if (extract) {
+      if (!deps.bucket || !(await deps.bucket.head(noteKey(slug)))) return fail('not_found', 404);
+      return deps.naming!.extract(req);
+    }
+    // The tool has no downloadable attachments or public asset paths.
+    if (parts.length !== 1) return fail('not_found', 404);
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD', ...API_HEADERS } });
   // /n, /n/shell and anything that isn't a note's address: the site's 404.
   if (!SLUG.test(slug) || slug === 'shell' || parts.length > 2 || !deps.bucket) return notFound(url, deps);
   if (parts.length === 2) return file(req, slug, parts[1], deps);
@@ -137,17 +161,19 @@ async function page(req: Request, url: URL, deps: NotesDeps): Promise<Response> 
     deps.log('notes: shell missing', shell.status);
     return new Response('Not available right now.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' } });
   }
-  const html = fill(await shell.text(), note);
+  const form = naming ? NAMING_FORM.replace('__KUS_NAMING_SITE_KEY__', deps.naming?.hasSiteKey ? 'yes' : 'no') : '';
+  const html = fill(await shell.text(), naming ? { ...note, listed: false } : note, form);
   return new Response(req.method === 'HEAD' ? null : html, {
     status: 200,
     headers: {
       'content-type': 'text/html; charset=utf-8',
       // Always asked afresh, so a change or a withdrawal shows at once.
-      'cache-control': 'no-cache',
-      ...(note.listed ? {} : { 'x-robots-tag': ROBOTS }),
+      'cache-control': naming ? 'private, no-store' : 'no-cache',
+      ...(naming ? { vary: 'Cookie' } : {}),
+      ...(note.listed && !naming ? {} : { 'x-robots-tag': ROBOTS }),
       'x-content-type-options': 'nosniff',
       // An unlisted address isn't passed on to the sites a note links to.
-      'referrer-policy': note.listed ? 'strict-origin-when-cross-origin' : 'no-referrer',
+      'referrer-policy': note.listed && !naming ? 'strict-origin-when-cross-origin' : 'no-referrer',
     },
   });
 }
@@ -212,7 +238,7 @@ export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const swap = (s: string, from: string, to: string) => s.split(from).join(to);
 
 /** The built shell with one note in it. */
-export function fill(shell: string, note: StoredNote): string {
+export function fill(shell: string, note: StoredNote, trustedForm = ''): string {
   const body = render(note.markdown);
   // The page has its own heading unless the note starts with one.
   const head = /^\s*<h1[\s>]/.test(body) ? '' : `<h1>${esc(note.title)}</h1>\n`;
@@ -229,7 +255,7 @@ export function fill(shell: string, note: StoredNote): string {
   html = swap(html, MARK.title, esc(note.title));
   const at = html.indexOf(MARK.body);
   if (at < 0) return html;
-  return `${html.slice(0, at)}<div data-note-body>${head}${body}</div>${html.slice(at + MARK.body.length)}`;
+  return `${html.slice(0, at)}<div data-note-body>${head}${body}${trustedForm}</div>${html.slice(at + MARK.body.length)}`;
 }
 
 /** A line for link previews: the note's first words. */
@@ -411,6 +437,9 @@ async function api(req: Request, url: URL, deps: NotesDeps): Promise<Response> {
     return json({ notes: await listNotes(bucket, url.origin) });
   }
   if (!SLUG.test(slug) || slug === 'shell') return fail('bad_slug', 400);
+  // A private publish must fail closed against an older Worker, which rejects /owner.
+  const naming = slug === NAMING_SLUG;
+  if (naming && !(sub === 'owner' && rest.length === 2)) return fail('private_route_required', 404);
 
   if (sub === 'files' && name && rest.length === 3) {
     if (req.method !== 'PUT') return fail('method_not_allowed', 405, { allow: 'PUT' });
@@ -422,7 +451,7 @@ async function api(req: Request, url: URL, deps: NotesDeps): Promise<Response> {
     await bucket.put(fileKey(slug, name), bytes, { httpMetadata: { contentType: type } });
     return json({ ok: true, name, size: bytes.byteLength }, 201);
   }
-  if (rest.length !== 1) return fail('not_found', 404);
+  if (!naming && rest.length !== 1) return fail('not_found', 404);
 
   if (req.method === 'GET') {
     const note = await load(bucket, slug);
@@ -440,12 +469,14 @@ async function api(req: Request, url: URL, deps: NotesDeps): Promise<Response> {
     const text = await req.text();
     if (text.length > MAX_MARKDOWN + 64 * 1024) return fail('too_large', 413);
     input = JSON.parse(text);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return fail('bad_json', 400);
   } catch {
     return fail('bad_json', 400);
   }
   const title = typeof input.title === 'string' ? input.title.replace(/\s+/g, ' ').trim() : '';
   const markdown = typeof input.markdown === 'string' ? input.markdown : null;
   const files = Array.isArray(input.files) ? input.files : [];
+  if (naming && (files.length || input.listed === true)) return fail('private_text_only', 400);
   if (!title || title.length > MAX_TITLE) return fail('bad_title', 400);
   if (markdown == null || markdown.length > MAX_MARKDOWN) return fail('bad_markdown', 400);
   if (files.length > MAX_FILES || !files.every((f): f is string => typeof f === 'string' && FILE.test(f) && !!FILE_TYPES[FILE.exec(f)![1]])) return fail('bad_files', 400);
@@ -458,6 +489,7 @@ async function api(req: Request, url: URL, deps: NotesDeps): Promise<Response> {
   const now = new Date(deps.now()).toISOString();
   const note: StoredNote = { slug, title, markdown, listed: input.listed === true, published: before?.published ?? now, updated: now, files: wanted };
   await bucket.put(noteKey(slug), JSON.stringify(note), { httpMetadata: { contentType: 'application/json' } });
+  if (naming) return json(summary(note, url.origin), before ? 200 : 201);
   // Pictures the note no longer uses go.
   const keep = new Set(wanted.map((f) => fileKey(slug, f)));
   const stale = (await keys(bucket, `files/${slug}/`)).filter((k) => !keep.has(k));
@@ -470,6 +502,7 @@ const summary = (n: StoredNote, origin: string) => ({
   url: `${origin}${PAGE_PREFIX}/${n.slug}`,
   title: n.title,
   listed: n.listed,
+  ...(n.slug === NAMING_SLUG ? { access: 'administrator' } : {}),
   published: n.published,
   updated: n.updated,
   files: n.files,
@@ -489,14 +522,17 @@ async function keys(bucket: NotesBucket, prefix: string): Promise<string[]> {
 async function listNotes(bucket: NotesBucket, origin: string) {
   const out = [];
   for (const k of await keys(bucket, 'notes/')) {
+    if (k === `notes/${NAMING_SLUG}.json`) continue;
     const n = await load(bucket, k.slice('notes/'.length, -'.json'.length));
     if (n) out.push(summary(n, origin));
   }
+  const privateNote = await load(bucket, NAMING_SLUG);
+  if (privateNote) out.push(summary(privateNote, origin));
   return out.sort((a, b) => (a.updated < b.updated ? 1 : -1));
 }
 
 async function removeNote(bucket: NotesBucket, slug: string): Promise<number> {
-  const all = [noteKey(slug), ...(await keys(bucket, `files/${slug}/`))];
+  const all = [noteKey(slug), ...(slug === NAMING_SLUG ? [] : await keys(bucket, `files/${slug}/`))];
   const there = (await bucket.head(noteKey(slug))) ? all : all.slice(1);
   if (there.length) await bucket.delete(there);
   return there.length;
