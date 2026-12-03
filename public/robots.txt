@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 # The Kino's films are for visitors only: no crawling there (docs/KINO.md).
 Disallow: /kino
+Disallow: /glaud
 
 Sitemap: https://kuschonink.com/sitemap.xml

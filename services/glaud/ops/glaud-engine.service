@@ -1,0 +1,41 @@
+[Unit]
+Description=Glaud app: job engine (decode, Whisper + pyannote via the fleet runner's pipeline, notes); one job at a time
+After=network-online.target
+
+[Service]
+Type=simple
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=%h/.config/glaud-app/config.env
+EnvironmentFile=-%h/.config/glaud-app/secrets.env
+ExecStart=/usr/bin/python3 -B %h/glaud-app/app/engine.py run
+WorkingDirectory=%h/glaud-app/app
+UMask=0077
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+SendSIGKILL=yes
+# The SIGTERM path stops the transient GPU unit and proves its locks are released (up to ~90 s).
+TimeoutStopSec=120
+# Limits mirror glaud-fleet-runner.service (MemoryMax=6G, MemorySwapMax=0, TasksMax=256, LimitCORE=0).
+# The runner sets no Nice for itself (only its decoder children run at Nice=10); the engine gets a mild
+# Nice=5 so a transcription never competes with the cells' gateways for CPU, but it is NOT lowered
+# further: Whisper/pyannote stages are GPU-bound and must not be starved. The runner's compute
+# children are separate transient units, so these limits cover the engine process and its direct children.
+MemoryMax=6G
+MemorySwapMax=0
+TasksMax=256
+LimitCORE=0
+Nice=5
+# Hardening. No PrivateTmp / ProtectHome / ProtectSystem=strict on purpose: the engine takes
+# ~/glaud-fleet/runtime/gpu.lock and ~/glaud/.gpu.lock (writes under $HOME) and hands files to the runner's
+# sandboxed decoder through `systemd-run --user`, which must see the same paths as the engine.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=default.target

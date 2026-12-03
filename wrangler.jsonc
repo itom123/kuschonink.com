@@ -23,7 +23,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "html_handling": "drop-trailing-slash",
-    "run_worker_first": ["/v1/contact/*", "/guides", "/guides/*", "/v1/admin/*", "/kino", "/kino/*", "/v1/whoami", "/n", "/n/*", "/v1/notes", "/v1/notes/*"]
+    "run_worker_first": ["/v1/contact/*", "/guides", "/guides/*", "/v1/admin/*", "/kino", "/kino/*", "/v1/whoami", "/n", "/n/*", "/v1/notes", "/v1/notes/*", "/glaud/app", "/glaud/app/*"]
   },
   // Contact form email: can only ever send to this one verified inbox.
   "send_email": [
@@ -54,7 +54,8 @@
     { "name": "WHOAMI_LIMIT", "namespace_id": "4249", "simple": { "limit": 10, "period": 60 } },
     // Notes: at most 300 publishing calls a minute from one visitor (a note
     // with many pictures sends one call per picture). docs/NOTES.md.
-    { "name": "NOTES_LIMIT", "namespace_id": "4250", "simple": { "limit": 300, "period": 60 } }
+    { "name": "NOTES_LIMIT", "namespace_id": "4250", "simple": { "limit": 300, "period": 60 } },
+    { "name": "GLAUD_LOGIN_LIMIT", "namespace_id": "4251", "simple": { "limit": 10, "period": 60 } }
   ],
   // Kino's films (docs/KINO.md): a private bucket, with no public address. The
   // Worker only reads it; scripts/kino/upload.mjs fills it. It must exist

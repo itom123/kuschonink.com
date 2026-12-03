@@ -5,6 +5,8 @@ dist/
 .dev.vars
 .env
 .DS_Store
+__pycache__/
+*.pyc
 
 # Google Maps lists read by scripts/google-list.mjs (places only, kept an hour)
 .google-lists/
