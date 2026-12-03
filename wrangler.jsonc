@@ -55,7 +55,8 @@
     // Notes: at most 300 publishing calls a minute from one visitor (a note
     // with many pictures sends one call per picture). docs/NOTES.md.
     { "name": "NOTES_LIMIT", "namespace_id": "4250", "simple": { "limit": 300, "period": 60 } },
-    { "name": "GLAUD_LOGIN_LIMIT", "namespace_id": "4251", "simple": { "limit": 10, "period": 60 } }
+    { "name": "GLAUD_LOGIN_LIMIT", "namespace_id": "4251", "simple": { "limit": 10, "period": 60 } },
+    { "name": "NAMING_LIMIT", "namespace_id": "4252", "simple": { "limit": 3, "period": 60 } }
   ],
   // Kino's films (docs/KINO.md): a private bucket, with no public address. The
   // Worker only reads it; scripts/kino/upload.mjs fills it. It must exist

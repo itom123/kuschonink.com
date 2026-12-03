@@ -161,6 +161,18 @@ edited.
 
 ## 6. 文件在哪里 Where things are
 
+### 管理员专用的文献文件命名工具 Administrator-only reference filenames
+
+设有 `kuschonink-tool: reference-naming` 的纯文本笔记通过插件 0.4.0 发布到固定地址 `/n/reference-naming`。以 Administrator 身份登录，在管理工具文件夹打开“文献文件命名”。撤回这篇笔记也会关闭工具。普通笔记的发布方式照旧。
+
+Publish a text note with the property `kuschonink-tool: reference-naming` using plugin 0.4.0 or later. After signing in as Administrator, open **Reference filenames** in the Administration folder. Publishing updates the instructions above the form. Withdrawing the note closes the tool and its extraction endpoint.
+
+The Notes API uses `/v1/notes/reference-naming/owner` for this note. Its Markdown lives under `owner-notes/` in R2. The Worker checks the Administrator session before serving the form or accepting a citation. Both responses use `no-store`.
+
+手动填写和本地提取均不消耗 API token。只有点击“发送引文到 AG”才会调用用户自己的 AG 网关。可以在当前页面输入个人密钥，或为 Worker 配置专用 Secret `NAMING_AG_KEY`。
+
+Manual entry, English title case and local citation parsing use zero tokens. **Send citation to AG** makes one request to `https://api.getag.org/v1/chat/completions` with a maximum of 1,400 input characters of citation text and a 250-token completion limit. The default model is `gpt-5.6-terra`. A Worker variable `NAMING_AG_MODEL` can select another model available to the key. Use a personal AG key in the open page or configure a dedicated `NAMING_AG_KEY` Worker secret. The tool does not save citation inputs or personal keys.
+
 | Path | What |
 | --- | --- |
 | `worker/notes.ts` | 读者的 `/n/<slug>` 和插件的 `/v1/notes/*`；Markdown → HTML（micromark：不允许原始 HTML 和危险链接）。Readers' pages and the plugin's API; Markdown to HTML (micromark: no raw HTML, no unsafe links) |

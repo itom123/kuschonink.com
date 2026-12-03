@@ -66,6 +66,36 @@ const call = (d: NotesDeps, method: string, path: string, body?: BodyInit, auth:
   handleNotes(new Request(SITE + path, { method, body, headers: { 'cf-connecting-ip': '203.0.113.9', ...(auth ? { authorization: `Bearer ${auth}` } : {}) } }), d);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
+// A private published tool uses a separate storage key, reader session and publishing path.
+{
+  const { bucket, store } = memoryBucket();
+  const d = deps(bucket);
+  const page = '/n/reference-naming', pub = API_PREFIX + '/reference-naming';
+  let owner = false, extracts = 0;
+  d.naming = { isOwner: async () => owner, hasSiteKey: true, extract: async () => { extracts++; return new Response('{}'); } };
+  const post = (path: string, fields: object = {}) => call(d, 'PUT', path, JSON.stringify({ title: 'Test tool', markdown: 'private sample', ...fields }));
+  check('private tool rejects ordinary publish', (await post(pub)).status === 404);
+  check('private tool cannot be listed', (await post(pub + '/owner', { listed: true })).status === 400);
+  check('private tool rejects attachments', (await call(d, 'PUT', pub + '/files/image.png', PNG)).status === 404);
+  const published = await post(pub + '/owner');
+  check('private publish acknowledges access', published.status === 201 && (await published.json()).access === 'administrator');
+  check('older Workers cannot read private record', !store.has('notes/reference-naming.json') && store.has('owner-notes/reference-naming.json'));
+  for (const verb of ['GET', 'HEAD']) {
+    const locked = await call(d, verb, page);
+    check('guest sent to admin without note ' + verb, locked.status === 303 && locked.headers.get('location') === '/admin' && !await locked.text() && /no-store/.test(locked.headers.get('cache-control') ?? ''));
+  }
+  check('guest cannot use model or files', (await call(d, 'POST', page + '/extract')).status === 401 && (await call(d, 'GET', page + '/image.png')).status === 401 && extracts === 0);
+  owner = true;
+  const open = await call(d, 'GET', page);
+  const content = await open.text();
+  check('owner sees note and mounted tool', open.status === 200 && content.includes('private sample') && content.includes('data-naming-tool') && content.includes('data-site-key="yes"'));
+  check('owner page is private', open.headers.get('cache-control') === 'private, no-store' && open.headers.get('x-robots-tag')?.includes('noindex') === true);
+  check('owner extraction through published tool', (await call(d, 'POST', page + '/extract')).status === 200 && extracts === 1);
+  check('owner list includes tool', ((await (await call(d, 'GET', API_PREFIX)).json()).notes).some((n: StoredNote) => n.slug === 'reference-naming'));
+  check('private tool withdraws', (await call(d, 'DELETE', pub + '/owner')).status === 200 && (await call(d, 'GET', page)).status === 404);
+  check('withdrawn tool cannot spend tokens', (await call(d, 'POST', page + '/extract')).status === 404 && extracts === 1);
+}
+
 // Slugs.
 check('slug: words and hyphens', SLUG.test('research-proposal-k3x9q2m7'));
 check('slug: no capitals, dots, double hyphens or ends', !['Abc', 'a.b.c', 'a--b', '-abc', 'abc-', 'ab'].some((s) => SLUG.test(s)));
