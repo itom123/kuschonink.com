@@ -21,7 +21,7 @@ export async function handleGlaud(request: Request, deps: GlaudDeps): Promise<Re
   if (url.pathname === '/glaud/app') return Response.redirect(`${url.origin}${PREFIX}`, 308);
   if (!url.pathname.startsWith(PREFIX)) return error(404, 'not-found');
   const path = url.pathname.slice(PREFIX.length);
-  if (!/^(?:$|static\/(?:index\.html|app\.js|style\.css|favicon\.svg|icon\.svg)$|api\/[a-z0-9/_-]+$|dl\/[A-Za-z0-9_.-]+$)/.test(path)) {
+  if (!/^(?:$|static\/(?:index\.html|app\.js|style\.css|favicon\.svg|icon\.svg)$|api\/[A-Za-z0-9/_-]+$|dl\/[A-Za-z0-9_.-]+$)/.test(path)) {
     return error(404, 'not-found');
   }
   const read = ['GET', 'HEAD'].includes(request.method);
