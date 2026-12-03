@@ -66,7 +66,11 @@ allowlists, runtime state, identity registry or secrets. Its `ops/PUBLISH.md`
 records the original November deployment, rather than the current plan.
 
 The Cloudflare Worker (`worker/glaud.ts`) maps `/glaud/app/*` to the existing
-`connect.getag.org/glaud/*` entrance. Caddy strips ordinary cookies there;
+`sg-api.route.getag.org/glaud/*` entrance on the fixed Singapore receiver.
+The general `connect.getag.org` hostname follows the shared API routing and
+returned a TLS failure to Cloudflare subrequests during production testing;
+the fixed regional name keeps Glaud on the host where its tunnel ends.
+Caddy strips ordinary cookies there;
 the Worker forwards only Glaud's opaque cookies in `X-Glaud-Web-Cookie`.
 Caddy must redact this header from logs and permit 4 MiB bodies on the
 Glaud handler. Other Glaud JSON requests remain capped at 64 KiB in Python.

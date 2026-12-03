@@ -1,6 +1,8 @@
 /** Same-origin entrance to the existing Glaud service. No bot credentials live here. */
 const PREFIX = '/glaud/app/';
-const UPSTREAM = 'https://connect.getag.org';
+// Glaud's tunnel terminates in Singapore. Use its fixed regional hostname;
+// the shared connect hostname follows the fleet's changing API DNS route.
+const UPSTREAM = 'https://sg-api.route.getag.org';
 const HOSTS = new Set(['kuschonink.com', 'www.kuschonink.com']);
 const COOKIES = new Set(['__Secure-glaud_session', '__Secure-glaud_pending']);
 
@@ -52,6 +54,7 @@ export async function handleGlaud(request: Request, deps: GlaudDeps): Promise<Re
       redirect: 'manual', signal: AbortSignal.timeout(60000),
       ...(!read && request.body ? { duplex: 'half' } : {}),
     }));
+    if (upstream.status >= 500) return error(503, 'service-unavailable');
     const out = new Headers();
     for (const name of ['Content-Type', 'Content-Disposition', 'Content-Length']) {
       const value = upstream.headers.get(name);

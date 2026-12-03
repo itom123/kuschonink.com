@@ -30,7 +30,7 @@ test('only the fixed origin and Glaud cookies are forwarded', async () => {
     Authorization: 'Bearer secret', 'X-Glaud-Web-Cookie': 'forged', 'X-Forwarded-For': 'forged',
   } }), { fetch: async req => { seen = req; return Response.json({ jobs: [] }); } });
   assert.equal(r.status, 200);
-  assert.equal(seen!.url, 'https://connect.getag.org/glaud/api/jobs');
+  assert.equal(seen!.url, 'https://sg-api.route.getag.org/glaud/api/jobs');
   assert.equal(seen!.headers.get('X-Glaud-Web-Cookie'), `__Secure-glaud_session=${token}`);
   for (const key of ['Cookie', 'Authorization', 'X-Forwarded-For']) assert.equal(seen!.headers.get(key), null);
   assert.equal(r.headers.get('Cache-Control'), 'no-store');
@@ -67,4 +67,7 @@ test('origin failure gives an actionable service error', async () => {
   const r = await handleGlaud(request('api/me'), { fetch: async () => { throw new Error('offline'); } });
   assert.equal(r.status, 503);
   assert.deepEqual(await r.json(), { error: 'service-unavailable' });
+  const tls = await handleGlaud(request('api/me'), { fetch: async () => new Response('error code: 525', { status: 525 }) });
+  assert.equal(tls.status, 503);
+  assert.deepEqual(await tls.json(), { error: 'service-unavailable' });
 });
