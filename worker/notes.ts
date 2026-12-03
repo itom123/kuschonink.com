@@ -456,7 +456,7 @@ async function api(req: Request, url: URL, deps: NotesDeps): Promise<Response> {
   if (req.method === 'GET') {
     const note = await load(bucket, slug);
     if (!note) return fail('not_found', 404);
-    return json(summary(note, url.origin));
+    return json({ ...summary(note, url.origin), ...(naming ? { agConfigured: deps.naming?.hasSiteKey === true } : {}) });
   }
   if (req.method === 'DELETE') {
     const gone = await removeNote(bucket, slug);

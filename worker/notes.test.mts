@@ -79,6 +79,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
   check('private tool rejects attachments', (await call(d, 'PUT', pub + '/files/image.png', PNG)).status === 404);
   const published = await post(pub + '/owner');
   check('private publish acknowledges access', published.status === 201 && (await published.json()).access === 'administrator');
+  check('publisher can verify AG binding without the key', (await (await call(d, 'GET', pub + '/owner')).json()).agConfigured === true);
   check('older Workers cannot read private record', !store.has('notes/reference-naming.json') && store.has('owner-notes/reference-naming.json'));
   for (const verb of ['GET', 'HEAD']) {
     const locked = await call(d, verb, page);

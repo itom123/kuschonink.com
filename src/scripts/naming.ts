@@ -1,8 +1,14 @@
-import { englishTitleCase, formatFilename, parseCitation, type ReferenceFields } from '../lib/naming';
+import { canUseEnglishCase, englishTitleCase, formatFilename, nativeScript, parseCitation, type CitationResult, type NativeScript, type ReferenceFields } from '../lib/naming';
 import { setText, type Bi } from './admin/ui';
 
 const pending = new WeakMap<HTMLElement, AbortController>();
 const fields = ['family', 'given', 'title', 'year'] as const;
+const scripts: Record<NativeScript, Bi> = {
+  han: { en: 'Han characters detected. Full native given names are kept.', zh: '已识别汉字。姓名保留原文全名。' },
+  kana: { en: 'Japanese kana detected. Full native given names are kept.', zh: '已识别日文假名。姓名保留原文全名。' },
+  hangul: { en: 'Korean Hangul detected. Full native given names are kept.', zh: '已识别韩文字母。姓名保留原文全名。' },
+  mixed: { en: 'Kana and Hangul detected. Full native given names are kept.', zh: '已识别日文假名和韩文字母。姓名保留原文全名。' },
+};
 const errors: Record<string, Bi> = {
   'key-required': { en: 'Enter your AG API key to use AG.', zh: '请先输入个人 AG API 密钥。' },
   'key-rejected': { en: 'AG rejected the API key. Check the key and its access.', zh: 'AG 未接受此密钥，请检查密钥及其权限。' },
@@ -42,11 +48,23 @@ export function initNaming(root: HTMLElement): void {
   const ag = root.querySelector<HTMLButtonElement>('[data-ag]')!;
   const formatStatus = root.querySelector<HTMLElement>('[data-format-status]')!;
   const readStatus = root.querySelector<HTMLElement>('[data-read-status]')!;
+  const scriptStatus = root.querySelector<HTMLElement>('[data-script]')!;
+  const creditReview = root.querySelector<HTMLElement>('[data-credit-review]')!;
+  const titleCase = root.querySelector<HTMLButtonElement>('[data-title-case]')!;
+  const agUsage = root.querySelector<HTMLElement>('[data-ag-usage]')!;
   const usePersonalKey = root.dataset.siteKey !== 'yes';
   key.closest('label')!.hidden = !usePersonalKey;
   let revision = 0;
 
+  function detect() {
+    const title = input('title').value;
+    const script = nativeScript([title, input('family').value, input('given').value, input('credit').value, citation.value].join(' '));
+    scriptStatus.hidden = !script;
+    if (script) setText(scriptStatus, scripts[script]);
+    titleCase.disabled = !canUseEnglishCase(title);
+  }
   function render() {
+    detect();
     const result = formatFilename({ family: input('family').value, given: input('given').value, title: input('title').value, year: input('year').value });
     filename.value = result.filename;
     copy.disabled = !result.filename;
@@ -55,7 +73,9 @@ export function initNaming(root: HTMLElement): void {
     else if (result.problem === 'missing') setText(formatStatus, { en: 'Enter the family name or organisation, title and year.', zh: '请填写姓氏或机构名称、标题和年份。' });
     else formatStatus.replaceChildren();
   }
-  function fill(result: ReferenceFields) {
+  function fill(result: CitationResult) {
+    input('credit').value = result.unresolvedCredit ?? '';
+    creditReview.hidden = !result.unresolvedCredit;
     for (const field of fields) input(field).value = result[field];
     ++revision;
     render();
@@ -64,8 +84,17 @@ export function initNaming(root: HTMLElement): void {
     ++revision;
     readStatus.replaceChildren();
     if (fields.some(field => event.target === input(field))) render();
+    else if (event.target === citation) detect();
   });
-  root.querySelector('[data-title-case]')!.addEventListener('click', () => {
+  root.querySelector('[data-keep-credit]')!.addEventListener('click', () => {
+    input('family').value = input('credit').value;
+    input('given').value = '';
+    input('credit').value = '';
+    creditReview.hidden = true;
+    ++revision;
+    render();
+  });
+  titleCase.addEventListener('click', () => {
     const title = input('title');
     title.value = englishTitleCase(title.value);
     ++revision;
@@ -104,6 +133,7 @@ export function initNaming(root: HTMLElement): void {
     const controller = new AbortController();
     pending.set(root, controller);
     ag.disabled = true;
+    agUsage.replaceChildren();
     setText(readStatus, { en: 'Reading with AG…', zh: 'AG 正在提取……' });
     try {
       const response = await fetch('/n/reference-naming/extract', {
@@ -111,16 +141,28 @@ export function initNaming(root: HTMLElement): void {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(usePersonalKey ? { citation: text, key: key.value.trim() } : { citation: text }),
       });
-      const result = await response.json() as ReferenceFields & { error?: string };
+      const result = await response.json() as ReferenceFields & { error?: string; usage?: { input: number; output: number } };
       if (!root.isConnected || controller.signal.aborted) return;
       if (!response.ok && response.status === 401 && result.error !== 'key-rejected') { lock(root); return; }
+      if (response.ok) {
+        const usage = result?.usage;
+        if (usage && Number.isSafeInteger(usage.input) && usage.input >= 0 && Number.isSafeInteger(usage.output) && usage.output >= 0) {
+          setText(agUsage, { en: 'Last AG request used ' + usage.input + ' input and ' + usage.output + ' output tokens.', zh: '上次 AG 请求使用了 ' + usage.input + ' 个输入 token 和 ' + usage.output + ' 个输出 token。' });
+        } else {
+          setText(agUsage, { en: 'AG did not report token usage.', zh: 'AG 未返回本次 token 用量。' });
+        }
+      }
       if (revision !== version) return;
       if (!response.ok) {
         setText(readStatus, errors[result.error ?? ''] ?? errors['provider-unavailable']);
       } else if (!result || !fields.every(field => typeof result[field] === 'string')) {
         setText(readStatus, errors['unreadable-citation']);
       } else {
-        fill(result);
+        const local = parseCitation(text);
+        const unseparated = !local && !result.given && nativeScript(result.family);
+        const unresolvedCredit = local?.unresolvedCredit || (unseparated ? result.family : '');
+        if (unresolvedCredit) fill({ ...result, unresolvedCredit, family: '', given: '' });
+        else fill(result);
         setText(readStatus, { en: 'Proposed by AG. Check each field against your source.', zh: '以上为 AG 提取的结果，请与原文逐项核对。' });
       }
     } catch {

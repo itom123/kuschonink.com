@@ -171,7 +171,11 @@ The Notes API uses `/v1/notes/reference-naming/owner` for this note. Its Markdow
 
 手动填写和本地提取均不消耗 API token。只有点击“发送引文到 AG”才会调用用户自己的 AG 网关。可以在当前页面输入个人密钥，或为 Worker 配置专用 Secret `NAMING_AG_KEY`。
 
-Manual entry, English title case and local citation parsing use zero tokens. **Send citation to AG** makes one request to `https://api.getag.org/v1/chat/completions` with a maximum of 1,400 input characters of citation text and a 250-token completion limit. The default model is `gpt-5.6-terra`. A Worker variable `NAMING_AG_MODEL` can select another model available to the key. Use a personal AG key in the open page or configure a dedicated `NAMING_AG_KEY` Worker secret. The tool does not save citation inputs or personal keys.
+Manual entry, English title case and local citation parsing use zero tokens. **Send citation to AG** makes one request to `https://api.getag.org/v1/chat/completions` with a maximum of 1,400 input characters of citation text and a 250-token completion limit. The default model is `gpt-5.6-luna`. The result shows the input and output token counts when AG supplies them. A Worker variable `NAMING_AG_MODEL` can select another model available to the key. Use a personal AG key in the open page or configure a dedicated `NAMING_AG_KEY` Worker secret. The tool does not save citation inputs or personal keys.
+
+中文、日文、韩文姓名保留原文的姓和完整的名。姓和名的分界不清时，可以核对原文后手动拆分。英文姓名使用名字的首字母。
+
+Chinese, Japanese and Korean given names stay in full in the original script. Latin-script given names use initials. The local parser recognises common title marks and year forms. An undivided credit can be reviewed before copying. Han characters are shared across languages, so a Han-only reference does not receive a guessed language label.
 
 | Path | What |
 | --- | --- |
