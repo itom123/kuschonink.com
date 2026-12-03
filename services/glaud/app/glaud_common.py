@@ -70,6 +70,13 @@ def load_config(env: dict | None = None) -> dict:
         'llm_model': e.get('GLAUD_LLM_MODEL') or 'gpt-5.6-terra',
         'runner_dir': path('GLAUD_RUNNER_DIR', str(home / 'glaud-fleet/runner')),
         'retention_days': int(e.get('GLAUD_SOURCE_RETENTION_DAYS') or 7),
+        'result_retention_days': int(e.get('GLAUD_RESULT_RETENTION_DAYS') or 30),
+        'invite_only': (e.get('GLAUD_ACCESS_MODE') or '').strip() == 'invite-only',
+        'member_limit': int(e.get('GLAUD_MEMBER_LIMIT') or 3),
+        'email_public_key': path('GLAUD_EMAIL_PUBLIC_KEY', ''),
+        'user_storage_bytes': int(e.get('GLAUD_USER_STORAGE_BYTES') or 4 * 1024**3),
+        'total_storage_bytes': int(e.get('GLAUD_TOTAL_STORAGE_BYTES') or 16 * 1024**3),
+        'max_saved_jobs': int(e.get('GLAUD_MAX_SAVED_JOBS') or 200),
         'max_bytes': int(e.get('GLAUD_MAX_BYTES') or 2 * 1024 ** 3),
         # Off by default: read SPEC.md "Runner lock" before enabling.
         'hold_runner_lock': (e.get('GLAUD_HOLD_RUNNER_LOCK') or '').strip() == '1',

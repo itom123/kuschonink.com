@@ -35,6 +35,7 @@ import { ipqsLookup } from './ipqs';
 import { handleNotes, isNotesPath, type NotesBucket, type NotesDeps } from './notes';
 import { handleWhoami, WHOAMI_PATH } from './whoami';
 import { handleGlaud, isGlaudPath } from './glaud';
+import type { EmailAuthRpc } from './glaud-auth';
 
 // The Durable Object class must be exported from the Worker's main module.
 export { Guard } from './guard-do';
@@ -346,6 +347,20 @@ const notesDeps = (env: Env): NotesDeps => ({
 });
 
 const DAILY = '17 3 * * *';
+const glaudAuthOf = (env: Env) => env.GUARD.get(env.GUARD.idFromName('glaud-auth'), { locationHint: 'weur' }) as unknown as EmailAuthRpc;
+
+async function sendGlaudCode(env: Env, to: string, code: string): Promise<void> {
+  if (!env.MAIL_OUT) throw new Error('email-unavailable');
+  const mail: EmailOut = { from: { email: 'noreply@kuschonink.com', name: 'Glaud' },
+    subject: 'Glaud sign-in code / Glaud 登录验证码',
+    text: `Your Glaud sign-in code is ${code}. It expires in 10 minutes. Use it only at https://kuschonink.com/glaud. If you did not request this, ignore this email.\n\n你的 Glaud 登录验证码是 ${code}，10 分钟内有效。请仅在 https://kuschonink.com/glaud 使用。若非本人申请，请忽略。`,
+    html: `<p>Your Glaud sign-in code / 登录验证码</p><p style="font-size:28px;font-weight:bold">${code}</p><p>Expires in 10 minutes / 10 分钟内有效</p><p>Use only at https://kuschonink.com/glaud. If you did not request this, ignore it.</p>` };
+  try { await env.MAIL_OUT.send(forBinding(mail, to)); }
+  catch (error) {
+    if ((error as { code?: string }).code) throw error;
+    await env.MAIL_OUT.send(new EmailMessage(mail.from.email, to, buildMime(mail, to, crypto.randomUUID())));
+  }
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -353,6 +368,7 @@ export default {
     if (isGlaudPath(url.pathname)) return handleGlaud(request, {
       fetch: req => fetch(req),
       allow: env.GLAUD_LOGIN_LIMIT ? async key => (await env.GLAUD_LOGIN_LIMIT!.limit({ key })).success : undefined,
+      email: env.MAIL_OUT ? { auth: glaudAuthOf(env), send: (email, code) => sendGlaudCode(env, email, code) } : undefined,
     });
     if (url.pathname === CONTACT_PATH) return handleContact(request, depsFor(env));
     if (url.pathname === DRAWING_PATH) return handleDrawing(request, depsFor(env));
@@ -369,6 +385,7 @@ export default {
       ctx.waitUntil(
         (async () => {
           const swept = await guardOf(env).sweep();
+          await glaudAuthOf(env).glaudSweep();
           const n = notionOf(env);
           const gh = githubOf(env);
           const priv = n && gh ? await privacySweep({ notion: n.api, db: n.db, gh, access: access as AccessFile, now: () => Date.now(), log: (...a) => console.error(...a) }) : null;

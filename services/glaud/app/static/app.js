@@ -8,6 +8,7 @@
   var inTelegram = !!initData;
   if (!inTelegram) document.documentElement.classList.add('browser');
   var loginAttempt = null, loginTimer = null, uploadState = null;
+  var emailLogin = { email: '', sent: false, waiting: false, error: '' };
   function b(en, zh) { return S.lang === 'zh' ? zh : en; }
   function shellConsent() {
     try { return window.parent !== window && window.parent.kus98 && window.parent.kus98.consent; } catch (_) { return null; }
@@ -301,7 +302,7 @@
 
   // ---------------------------------------------------------------- state
   var S = {
-    lang: 'zh', me: null, jobs: null, job: null, jobId: null, route: 'list', nav: 0, timer: null,
+    lang: 'zh', me: null, jobs: null, job: null, jobId: null, route: 'list', nav: 0, timer: null, members: null, storage: null,
     fatal: null, tab: 'notes', noteFile: null, style: 'auto', ask: '', q: '', renaming: null,
     busy: {}, sig: '', noteCount: 0, failedLoad: false
   };
@@ -589,6 +590,7 @@
       h('div', { class: 'detail-title', text: jobName(job) }),
       h('div', { class: 'row' }, statusChip(job.status), h('div', { class: 'meta grow', style: 'margin-top:0' }, meta)));
     if (labels.length) head.appendChild(speakerRow(job, labels));
+    if (!inTelegram && job.expires_at) head.appendChild(h('p', { class: 'hint', text: b('Transcript is kept until ', '逐字稿保留至 ') + fmtDate(job.expires_at) }));
     root.appendChild(head);
 
     if (isRunning(job)) {
@@ -630,6 +632,8 @@
     labels.forEach(function (raw) {
       if (S.renaming === raw) {
         var input = h('input', { type: 'text', maxlength: 40, value: displayName(job, raw), 'aria-label': t('rename_ph'), placeholder: t('rename_ph') });
+        input.setAttribute('list', 'saved-speaker-names');
+        var savedNames = ((S.me || {}).preferences || {}).speaker_names || [];
         var commit = function () { doRename(job, raw, input.value); };
         input.addEventListener('keydown', function (ev) {
           if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
@@ -638,6 +642,7 @@
         row.appendChild(h('div', { class: 'spk-edit' }, h('span', { class: 'dot', style: 'background:' + colorFor(raw, labels) }), input,
           h('button', { class: 'btn small', type: 'button', text: t('save'), disabled: !!S.busy.rename, onclick: commit }),
           h('button', { class: 'btn ghost small', type: 'button', text: t('cancel'), onclick: function () { S.renaming = null; render(true); } })));
+        row.appendChild(h('datalist', { id: 'saved-speaker-names' }, savedNames.map(function (name) { return h('option', { value: name }); })));
         setTimeout(function () { try { input.focus(); input.select(); } catch (e) { /* ignore */ } }, 0);
       } else {
         row.appendChild(h('button', {
@@ -755,8 +760,10 @@
   }
 
   function exportCard(job) {
+    var preferred = ((S.me || {}).preferences || {}).export_format || 'txt';
+    var choices = EXPORTS.slice().sort(function (a, b) { return (b[0] === preferred ? 1 : 0) - (a[0] === preferred ? 1 : 0); });
     return h('div', { class: 'card' }, h('h2', { class: 'sec', text: t('export') }),
-      h('div', { class: 'btns' }, EXPORTS.map(function (e) {
+      h('div', { class: 'btns' }, choices.map(function (e) {
         var busy = S.busy['x' + e[0]];
         return h('button', {
           class: 'btn ghost', type: 'button', disabled: !!S.busy.exporting, 'aria-label': t('export') + ' ' + e[1],
@@ -786,6 +793,7 @@
         S.job.speaker_names = Object.assign({}, S.job.speaker_names || {}, names);
         (S.job.utterances || []).forEach(function (u) { if (u.speaker === raw) u.display = name; });
       }
+      if (S.me && S.me.preferences) S.me.preferences.speaker_names = [name].concat(S.me.preferences.speaker_names || []).filter(function (n, i, all) { return all.indexOf(n) === i; }).slice(0, 30);
       haptic('success'); toast(t('renamed')); render(true);
     }).catch(function (e) { S.busy.rename = false; haptic('error'); apiErr(e); render(true); });
   }
@@ -811,6 +819,7 @@
         }
         return response.blob();
       }).then(function (blob) {
+        rememberExport(fmt);
         var url = URL.createObjectURL(blob), link = document.createElement('a');
         link.href = url; link.download = jobName(job).replace(/[\\/:*?"<>|]+/g, '_') + '.' + ext;
         document.body.appendChild(link); link.click(); link.remove();
@@ -822,6 +831,7 @@
     }
     S.busy.exporting = true; S.busy['x' + fmt] = true; render(true);
     api('POST', jobPath(job.job_id, '/export-link'), { format: fmt }).then(function (r) {
+      rememberExport(fmt);
       var url = new URL(r.url, location.href).href;           // relative "dl/<token>" resolves under /glaud/
       var fileName = r.file_name || ((jobName(job).replace(/[\\/:*?"<>|]+/g, '_')) + '.' + ext);
       haptic('success');
@@ -857,13 +867,15 @@
     $('lang').setAttribute('aria-label', t('language'));
     $('lang').setAttribute('title', t('language'));
     $('back').setAttribute('aria-label', t('back'));
-    $('back').hidden = inTelegram || S.route !== 'job' || !!S.fatal;
+    $('back').hidden = inTelegram || S.route === 'list' || !!S.fatal;
     document.title = 'Glaud';
-    var view = S.fatal ? fatalView() : (S.route === 'job' ? detailView() : listView());
+    var view = S.fatal ? fatalView() : (S.route === 'job' ? detailView() : S.route === 'members' ? membersView() : listView());
     app.appendChild(view);
     var logout = $('signout');
     logout.hidden = inTelegram || !S.me || !!S.fatal;
     logout.textContent = b('Sign out', '退出登录');
+    $('members').hidden = inTelegram || !S.me || !S.me.admin || !!S.fatal;
+    $('members').textContent = b('Members', '成员');
     if (keepScroll) window.scrollTo(0, y);
     syncBackButton();
   }
@@ -878,6 +890,7 @@
   }
 
   function parseRoute() {
+    if (location.hash === '#/members' && S.me && S.me.admin) return { name: 'members' };
     var m = /^#\/job\/([^/?]+)/.exec(location.hash || '');
     return m ? { name: 'job', id: decodeURIComponent(m[1]) } : { name: 'list' };
   }
@@ -887,7 +900,10 @@
     var r = parseRoute();
     S.nav++;
     S.failedLoad = false; S.notFound = false;
-    if (r.name === 'job') {
+    if (r.name === 'members') {
+      S.route = 'members'; S.job = null; S.jobId = null; S.members = null; render();
+      api('GET', 'api/members').then(function (members) { S.members = members; render(); }).catch(function () { toast(t('net_error')); });
+    } else if (r.name === 'job') {
       if (S.jobId !== r.id) {
         S.job = null; S.jobId = r.id; S.tab = 'notes'; S.noteFile = null; S.q = ''; S.renaming = null;
         S.style = 'auto'; S.ask = ''; S.sig = ''; S.noteCount = 0;
@@ -914,6 +930,7 @@
       S.jobs = (d && d.jobs) || [];
       var sig = JSON.stringify(S.jobs);
       if (first || sig !== S.sig) { S.sig = sig; render(!first); }
+      if (first && !inTelegram) api('GET', 'api/storage').then(function (storage) { S.storage = storage; var summary = $('storage-summary'); if (summary) summary.textContent = storageSummary(); }).catch(function () {});
       schedulePoll();
     }).catch(function () {
       if (nav !== S.nav || S.fatal) return;
@@ -956,7 +973,7 @@
   }
 
   // ---------------------------------------------------------------- boot
-  function browserSignIn() {
+  function telegramSignIn() {
     var root = h('section', { class: 'signin' },
       h('h2', { text: b('Your recordings, in words.', '把录音变成文字。') }),
       h('p', { text: b('Transcribe audio and video, follow each speaker, and save the transcript. Sign in with the Telegram account you use for Glaud.', '转写音频和视频，区分说话人，保存逐字稿。使用你在 Glaud 中的 Telegram 账号登录。') }),
@@ -977,6 +994,95 @@
       root.appendChild(h('button', { class: 'btn ghost', type: 'button', text: b('Start again', '重新开始'), onclick: startSignIn }));
     }
     return root;
+  }
+
+  function browserSignIn() {
+    var root = h('section', { class: 'signin' }, h('h2', { text: b('Private Glaud', 'Glaud 私人转写') }),
+      h('p', { text: b('For invited members. Sign in with your email to upload a recording. Telegram is optional.', '仅向受邀成员开放。使用邮箱验证码登录即可上传录音，无需 Telegram。') }));
+    var form = h('form');
+    var email = h('input', { id: 'login-email', type: 'email', required: true, autocomplete: 'email', maxlength: 254,
+      value: emailLogin.email, disabled: emailLogin.waiting, placeholder: 'name@example.com' });
+    email.addEventListener('input', function () { emailLogin.email = email.value; });
+    form.appendChild(h('label', { for: 'login-email', text: b('Invited email address', '受邀邮箱') })); form.appendChild(email);
+    var code;
+    if (emailLogin.sent) {
+      form.appendChild(h('p', { class: 'hint', text: b('If this address is invited, a code is on its way. Check your spam folder too. It expires in 10 minutes.', '若此邮箱已受邀，验证码将发送到你的邮箱。请同时查看垃圾邮件，有效期为 10 分钟。') }));
+      code = h('input', { id: 'login-code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 8, pattern: '[0-9]{8}', required: true, disabled: emailLogin.waiting });
+      form.appendChild(h('label', { for: 'login-code', text: b('Eight-digit email code', '8 位邮箱验证码') })); form.appendChild(code);
+    }
+    form.appendChild(h('button', { class: 'btn', type: 'submit', disabled: emailLogin.waiting,
+      text: emailLogin.waiting ? t('loading') : emailLogin.sent ? b('Sign in', '登录') : b('Send sign-in code', '发送验证码') }));
+    if (emailLogin.sent) form.appendChild(h('button', { class: 'btn ghost', type: 'button', text: b('Request a new code', '重新申请验证码'), disabled: emailLogin.waiting,
+      onclick: function () { emailLogin.sent = false; emailLogin.error = ''; render(); } }));
+    if (emailLogin.error) form.appendChild(h('p', { role: 'alert', text: emailLogin.error }));
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var consent = shellConsent(); if (consent && !await consent.ask('glaud')) return;
+      var action = emailLogin.sent ? 'verify' : 'start', payload = { email: email.value.trim() };
+      if (code) payload.code = code.value.trim();
+      emailLogin.email = payload.email; emailLogin.waiting = true; emailLogin.error = ''; render();
+      api('POST', 'api/auth/email/' + action, payload).then(function () {
+        emailLogin.waiting = false;
+        if (action === 'start') { emailLogin.sent = true; render(); setTimeout(function () { var field = $('login-code'); if (field) field.focus(); }, 0); }
+        else { emailLogin = { email: '', sent: false, waiting: false, error: '' }; S.fatal = null;
+          api('GET', 'api/me').then(function (me) { acceptMe(me); route(); }).catch(function () { setFatal('open'); }); }
+      }).catch(function (error) {
+        emailLogin.waiting = false;
+        emailLogin.error = error.status === 401 ? b('The code is wrong or expired. Try again or request a new code.', '验证码错误或已过期。请重试或重新申请。') :
+          b('Email sign-in is unavailable just now. Please try again shortly.', '邮箱登录暂时不可用，请稍后重试。'); render();
+      });
+    });
+    root.appendChild(form);
+    root.appendChild(h('p', { class: 'hint', text: b('Sign-in uses a secure cookie for up to seven days. Only you can see your recordings.', '登录使用最长七天有效的安全 Cookie，只有你能查看自己的录音。') }));
+    var legacy = h('details', { class: 'telegram-alternative', open: !!loginAttempt }, h('summary', { text: b('Existing Telegram members', '已有的 Telegram 成员') }));
+    legacy.appendChild(telegramSignIn()); root.appendChild(legacy);
+    return root;
+  }
+
+  function acceptMe(me) {
+    S.me = me;
+    var language = me && me.preferences && me.preferences.language;
+    if (LANGS.indexOf(language) >= 0) S.lang = language;
+  }
+
+  function rememberExport(format) {
+    if (!S.me) return;
+    api('POST', 'api/preferences', { export_format: format }).then(function (preferences) { S.me.preferences = preferences; }).catch(function () {});
+  }
+
+  function membersView() {
+    if (!S.members) return skeleton('list');
+    var active = S.members.members.filter(function (member) { return member.active; }).length;
+    var root = h('section', { class: 'members-panel' }, h('h2', { text: b('Invited members', '受邀成员') }),
+      h('p', { text: b('Active members: ', '已启用成员：') + active + ' / ' + S.members.limit }),
+      h('p', { class: 'hint', text: b('Adding an email grants access. No invitation email is sent automatically. Share the private link with the person yourself.', '添加邮箱即授予访问权限，系统不会自动发送邀请邮件。请自行把私人链接分享给对方。') }));
+    function save(body) {
+      api('POST', 'api/members', body).then(function (data) { S.members = data; render(); }).catch(function (error) {
+        toast(error.code === 'member-limit' ? b('The group is full. Remove access from a member first.', '成员名额已满，请先停用一位成员。') : b('Could not change this invitation.', '无法修改此邀请。'));
+      });
+    }
+    S.members.members.forEach(function (member) {
+      var card = h('div', { class: 'card' }, h('strong', { text: member.name || member.email || b('Existing Telegram member', '原有 Telegram 成员') }));
+      if (member.email) card.appendChild(h('p', { text: member.email }));
+      else {
+        var email = h('input', { type: 'email', placeholder: b('Email for this person', '此成员的邮箱'), 'aria-label': b('Email for this person', '此成员的邮箱') });
+        card.appendChild(email);
+        card.appendChild(h('button', { class: 'btn', type: 'button', text: b('Link email', '绑定邮箱'), onclick: function () {
+          if (email.checkValidity() && email.value) save({ uid: member.uid, email: email.value, active: member.active, name: member.name || '' });
+        } }));
+      }
+      if (!member.admin) card.appendChild(h('button', { class: 'btn ghost', type: 'button', text: member.active ? b('Revoke access', '停用访问') : b('Restore access', '恢复访问'), onclick: function () {
+        if (!member.active || window.confirm(b('Revoke access for this person? Their files will continue to expire automatically; their preferences stay saved.', '停用此成员？文件将继续按时清理，个人偏好会保留。'))) save({ uid: member.uid, active: !member.active, email: member.email, name: member.name || '' });
+      } }));
+      root.appendChild(card);
+    });
+    var form = h('form', { class: 'card' });
+    var address = h('input', { type: 'email', required: true, placeholder: 'name@example.com', 'aria-label': b('New member email', '新成员邮箱') });
+    var name = h('input', { type: 'text', maxlength: 60, placeholder: b('Name (optional)', '姓名（选填）'), 'aria-label': b('New member name', '新成员姓名') });
+    form.appendChild(h('h3', { text: b('Add an invitation', '添加邀请') })); form.appendChild(address); form.appendChild(name);
+    form.appendChild(h('button', { class: 'btn', type: 'submit', text: b('Add invitation', '添加邀请') }));
+    form.addEventListener('submit', function (event) { event.preventDefault(); save({ email: address.value.trim(), name: name.value.trim() }); });
+    root.appendChild(form); return root;
   }
 
   async function startSignIn() {
@@ -1000,7 +1106,7 @@
         if (loginAttempt !== attempt) return;
         if (result.status === 'pending') { pollSignIn(attempt); return; }
         loginAttempt = null; S.fatal = null;
-        api('GET', 'api/me').then(function (me) { S.me = me; route(); }).catch(function () { setFatal('open'); });
+        api('GET', 'api/me').then(function (me) { acceptMe(me); route(); }).catch(function () { setFatal('open'); });
       }).catch(function (err) {
         if (loginAttempt !== attempt) return;
         if (err.status === 410 || err.status === 403) {
@@ -1018,7 +1124,8 @@
 
   function uploadPanel() {
     var panel = h('section', { class: 'upload-panel' }, h('h2', { text: b('New recording', '新录音') }));
-    panel.appendChild(h('p', { class: 'hint', text: b('Audio or video, up to 2 GB. Keep this window open while uploading. Original files are removed after 7 days; transcripts stay until you delete them.', '音频或视频，最大 2 GB。上传时请保持此窗口打开。原文件会在 7 天后删除；逐字稿将保留到你主动删除。') }));
+    panel.appendChild(h('p', { class: 'hint', text: b('Audio or video, up to 2 GB. Keep this window open while uploading. Audio is removed 7 days after processing; transcripts after 30 days. Your language, export choices and saved name suggestions stay with your account.', '音频或视频，最大 2 GB。上传时请保持窗口打开。处理完成 7 天后清理音频，30 天后清理逐字稿。账号保留语言、导出偏好和姓名建议。') }));
+    panel.appendChild(h('p', { class: 'hint', id: 'storage-summary', text: storageSummary() }));
     if (uploadState && uploadState.running) {
       panel.appendChild(h('p', { text: uploadState.file.name }));
       panel.appendChild(h('progress', { id: 'upload-progress', max: uploadState.file.size, value: uploadState.offset, 'aria-label': b('Upload progress', '上传进度') }));
@@ -1041,6 +1148,12 @@
       if (uploadState && uploadState.error) panel.appendChild(h('p', { role: 'alert', text: uploadState.error }));
     }
     return panel;
+  }
+
+  function storageSummary() {
+    if (!S.storage) return '';
+    var used = (S.storage.used_bytes / 1073741824).toFixed(2), limit = (S.storage.limit_bytes / 1073741824).toFixed(0);
+    return b('Storage: ', '存储：') + used + ' / ' + limit + ' GiB; ' + S.storage.recordings + ' / ' + S.storage.recording_limit + b(' recordings.', ' 份录音。');
   }
 
   function chunkUpload(state, bytes) {
@@ -1102,6 +1215,8 @@
         'upload-limit': b('Two uploads are already open. Cancel one or try later.', '已有两个上传任务，请取消一个或稍后重试。'),
         'queue-full': b('Five recordings are already waiting. Try again after one finishes.', '已有五个录音等待处理，请在一个完成后重试。'),
         'storage-full': b('The server has no room for this recording. Try again later.', '服务器空间不足，请稍后重试。')
+        ,'account-storage-full': b('Your account storage is full. Delete an older recording or wait for cleanup.', '账号空间已满，请删除旧录音或等待自动清理。')
+        ,'recording-limit': b('You have reached the saved recording limit. Delete an older recording first.', '已达到录音保存数量上限，请先删除旧录音。')
       };
       state.error = messages[err.message] || b('Upload stopped. Check your connection and try again.', '上传已停止。请检查网络后重试。');
       if (state.id) api('DELETE', 'api/uploads/' + state.id).catch(function () {});
@@ -1115,6 +1230,7 @@
       var consent = shellConsent();
       if (inTelegram || (consent && consent.allows('lasting'))) localStorage.setItem(inTelegram ? 'glaud-lang' : 'kus98:glaud-lang', S.lang);
     } catch (e) { /* ignore */ } }
+    if (persist && S.me) api('POST', 'api/preferences', { language: S.lang }).then(function (preferences) { S.me.preferences = preferences; }).catch(function () {});
     render(true);
   }
 
@@ -1138,6 +1254,7 @@
     });
     sel.addEventListener('change', function () { haptic('select'); setLang(sel.value, true); });
     $('back').addEventListener('click', function () { location.hash = '#/'; });
+    $('members').addEventListener('click', function () { location.hash = '#/members'; });
     $('signout').addEventListener('click', function () {
       if (uploadState && uploadState.running) { toast(b('Cancel the upload before signing out.', '请先取消上传再退出登录。')); return; }
       api('POST', 'api/auth/logout', {}).then(function () {
@@ -1149,7 +1266,7 @@
 
     render();
     api('GET', 'api/me').then(function (me) {
-      S.me = me;
+      acceptMe(me);
       if (inTelegram && !storedLang && me && LANGS.indexOf(me.lang) >= 0) S.lang = me.lang;
       route();
     }).catch(function (e) {
