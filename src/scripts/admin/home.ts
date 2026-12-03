@@ -12,7 +12,7 @@ export function initAdminHome() {
     root.dataset.ready = '1';
     const status = root.querySelector<HTMLElement>('[data-adm-status]')!;
     const tools = root.querySelector<HTMLUListElement>('.adm-icons')!;
-    const purpose = { en: 'Create a filename from the author, title and year.', zh: '根据作者、标题和年份生成文件名。' };
+    const purpose = { en: 'Paste a book record to get its filename.', zh: '粘贴书目信息即可生成文件名。' };
     const namingLink = el('a', { class: 'icon', href: '/n/reference-naming', ...attr('title', purpose) },
       el('span', { class: 'ico ico-documents', 'aria-hidden': 'true' }),
       el('span', { class: 'icon-label' }, { en: 'Reference filenames', zh: '文献文件命名' }));

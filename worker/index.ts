@@ -351,7 +351,7 @@ const notesDeps = (env: Env): NotesDeps => ({
       siteKey: env.NAMING_AG_KEY,
       model: env.NAMING_AG_MODEL,
       allow: async () => !!(await env.NAMING_LIMIT?.limit({ key: 'reference-naming' }))?.success,
-      fetch,
+      fetch: (input, init) => fetch(input, init),
     }),
   },
   bucket: env.NOTES ?? null,
