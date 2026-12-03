@@ -63,6 +63,20 @@ test('uploads stream bytes to the fixed endpoint', async () => {
   } });
   assert.equal(r.status, 200);
 });
+test('timestamped job IDs, edits and exports reach the origin unchanged', async () => {
+  const job = '20261203T004801Z-e518f3';
+  const seen: string[] = [];
+  const proxy: GlaudDeps = { fetch: async req => { seen.push(req.url); return Response.json({ ok: true }); } };
+  for (const path of [`api/jobs/${job}`, `api/jobs/${job}/export?format=md`]) {
+    assert.equal((await handleGlaud(request(path), proxy)).status, 200);
+  }
+  assert.equal((await handleGlaud(request(`api/jobs/${job}/speakers`, { method: 'POST', headers: mutation, body: '{}' }), proxy)).status, 200);
+  assert.deepEqual(seen, [
+    `https://sg-api.route.getag.org/glaud/api/jobs/${job}`,
+    `https://sg-api.route.getag.org/glaud/api/jobs/${job}/export?format=md`,
+    `https://sg-api.route.getag.org/glaud/api/jobs/${job}/speakers`,
+  ]);
+});
 test('origin failure gives an actionable service error', async () => {
   const r = await handleGlaud(request('api/me'), { fetch: async () => { throw new Error('offline'); } });
   assert.equal(r.status, 503);

@@ -72,7 +72,8 @@ returned a TLS failure to Cloudflare subrequests during production testing;
 the fixed regional name keeps Glaud on the host where its tunnel ends.
 Caddy strips ordinary cookies there;
 the Worker forwards only Glaud's opaque cookies in `X-Glaud-Web-Cookie`.
-Caddy must redact this header from logs and permit 4 MiB bodies on the
+Caddy must redact this header from logs and permit 4 MiB bodies (`max_size
+4194304`, an exact byte count rather than the smaller decimal `4MB`) on the
 Glaud handler. Other Glaud JSON requests remain capped at 64 KiB in Python.
 
 UK-02 serves code at `~/glaud-app/app`, with the existing user services
