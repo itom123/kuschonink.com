@@ -1,7 +1,6 @@
-// Who is logged on. Xiangyin 98 has no accounts and no passwords: everyone is
-// Guest, whatever the log-on box once said. The site's owner can be
-// Administrator through the separate, hidden admin log-on (/admin, checked on
-// the server: worker/admin.ts); kus98_admin_ui only says that happened.
+// The public desktop session is Guest. The shared log-on can authenticate the
+// owner as Administrator through worker/admin.ts. kus98_admin_ui is only a
+// display hint; the server checks the HttpOnly session for every admin action.
 // "Logged on" is a cookie, so new tabs see it (sessionStorage wouldn't). It
 // runs out AWAY_MINUTES after the last page of the site was open: every open
 // page renews it each minute and as it goes, so the computer stays on while a
@@ -46,11 +45,11 @@ export const session = {
   user(): string {
     return isAdmin() ? 'Administrator' : GUEST;
   },
-  /** What the log-on box shows: always Guest. */
+  /** The default public log-on name. */
   lastUser(): string {
     return GUEST;
   },
-  /** Log on as Guest (the box's name can't be changed, and nothing typed elsewhere counts). */
+  /** Start the public desktop session; the admin role comes from a separate server check. */
   logOn(_name?: string) {
     write();
     on = true;

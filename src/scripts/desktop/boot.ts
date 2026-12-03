@@ -128,20 +128,35 @@ export async function startUp() {
   await logOn();
 }
 
-/** The log-on box. OK or Cancel both log on, as Guest (everyone is), as in Windows 98. */
-export function logOn(): Promise<string> {
+let loginPending: Promise<string> | null = null;
+/** The shared desktop log-on. Only the server can grant Administrator. */
+export function logOn(initial = 'Guest', switching = false): Promise<string> {
+  if (loginPending) return loginPending;
   html.dataset.boot = 'login';
   shield(true);
   const b = box();
   const form = b.querySelector<HTMLFormElement>('[data-login-form]')!;
   const name = b.querySelector<HTMLInputElement>('#login-name')!;
   const pass = b.querySelector<HTMLInputElement>('#login-pass')!;
-  // Everyone is Guest: the name can't be changed (admin has its own log-on, /admin).
-  name.value = session.lastUser();
-  name.readOnly = true;
+  const code = b.querySelector<HTMLInputElement>('#login-code')!;
+  const row = b.querySelector<HTMLElement>('#login-code-row')!;
+  const error = b.querySelector<HTMLElement>('#login-error')!;
+  const hint = b.querySelector<HTMLElement>('#login-hint')!;
+  const ok = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  name.value = initial;
+  name.readOnly = false;
   pass.value = '';
-  // The password box only ever shows stars and keeps nothing.
-  pass.oninput = () => (pass.value = '*'.repeat(pass.value.length));
+  code.value = '';
+  let busy = false;
+  const isAdmin = () => /^(admin|administrator)$/i.test(name.value.trim());
+  const say = (text = '') => { error.textContent = text; error.hidden = !text; };
+  const update = () => {
+    const admin = isAdmin(); row.hidden = !admin; pass.disabled = code.disabled = !admin;
+    hint.textContent = tr(admin ? { en: 'Use your administrator password and six-digit authenticator code.', zh: '请输入管理员密码和 6 位身份验证器验证码。' } : { en: 'Guest needs no password. Press OK to browse.', zh: 'Guest 不需要密码，按确定即可浏览。' });
+    pass.value = ''; code.value = ''; say();
+  };
+  name.oninput = update;
+  update();
   requestAnimationFrame(() => {
     if (coarseQuery.matches) form.querySelector<HTMLButtonElement>('button[type="submit"]')!.focus();
     else {
@@ -149,34 +164,72 @@ export function logOn(): Promise<string> {
       name.select();
     }
   });
-  return new Promise((resolve) => {
-    // Every way out logs on as Guest: nothing typed counts (session.ts).
+  loginPending = new Promise((resolve) => {
     const done = () => {
       form.onsubmit = null;
+      name.oninput = null;
+      pass.value = ''; code.value = ''; ok.disabled = false;
       removeEventListener('keydown', esc, true);
+      loginPending = null;
       resolve(finish());
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        done();
+        if (!busy) done();
       }
     };
     addEventListener('keydown', esc, true);
-    form.onsubmit = (e) => {
+    form.onsubmit = async (e) => {
       e.preventDefault();
-      done();
+      if (busy) return;
+      if (!isAdmin() && name.value.trim().toLowerCase() !== 'guest') {
+        say(tr({ en: 'Enter Guest or Administrator.', zh: '请输入 Guest 或 Administrator。' })); name.focus(); return;
+      }
+      if (!isAdmin()) {
+        if (switching || session.user() !== 'Guest') {
+          const auth = await import('../admin/api');
+          const result = await auth.api('/logout', {});
+          if (!result.ok && result.status !== 401) { say(tr({ en: 'Could not end admin mode. Try again.', zh: '无法退出管理模式，请重试。' })); return; }
+          auth.adminOff(); auth.forget();
+        }
+        done(); return;
+      }
+      const value = code.value.replace(/\s/g, '');
+      if (!pass.value || !/^\d{6}$/.test(value)) { say(tr({ en: 'Enter your password and six-digit authenticator code.', zh: '请输入密码和 6 位验证码。' })); return; }
+      busy = true; ok.disabled = true;
+      try {
+        const { kus } = await import('../admin/ui');
+        const consent = kus()?.consent;
+        if (consent && !await consent.ask('admin')) return;
+        const auth = await import('../admin/api');
+        const result = await auth.api('/login', { password: pass.value, code: value });
+        code.value = '';
+        if (!result.ok) {
+          const problem = result.data.error;
+          say(tr(problem === 'not_configured' ? { en: 'Administrator sign-in is not set up yet.', zh: '管理员登录尚未设置。' }
+            : problem === 'wait' || result.status === 429 ? { en: 'Too many attempts. Try again later.', zh: '尝试次数过多，请稍后重试。' }
+            : { en: 'Sign-in failed. Check the password and a fresh authenticator code.', zh: '登录失败，请检查密码并使用新的验证码。' }));
+          pass.focus(); pass.select(); return;
+        }
+        auth.forget();
+        if (!(await auth.whoAmI(true)).admin) { say(tr({ en: 'Your session could not be verified. Try again.', zh: '无法确认登录会话，请重试。' })); return; }
+        auth.adminOn(); done();
+      } finally { busy = false; ok.disabled = false; }
     };
     b.querySelectorAll<HTMLElement>('[data-login="cancel"]').forEach((btn) => {
       btn.onclick = (e) => {
         e.preventDefault();
-        done();
+        if (!busy) done();
       };
     });
     const help = b.querySelector<HTMLElement>('[data-login-help]');
-    if (help) help.onclick = () => tipFor(help, tr({ en: 'There is no account and no password: everyone logs on as Guest. Press OK.', zh: '没有帐户，也没有密码：每个人都以 Guest 身份登录。请按“确定”。' }), 6000);
+    if (help) help.onclick = () => tipFor(help, tr({ en: 'Guest browses without a password. Administrator uses a password and authenticator code.', zh: 'Guest 无需密码即可浏览。Administrator 需要密码和身份验证器验证码。' }), 6000);
   });
+  return loginPending;
 }
+
+export const switchUser = (initial = 'Guest') => logOn(initial, true);
 
 function finish() {
   unlockAudio();

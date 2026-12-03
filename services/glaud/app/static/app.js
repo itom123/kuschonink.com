@@ -9,6 +9,7 @@
   if (!inTelegram) document.documentElement.classList.add('browser');
   var loginAttempt = null, loginTimer = null, uploadState = null;
   var emailLogin = { email: '', sent: false, waiting: false, error: '' };
+  var accessRequest = { open: false, sent: false, waiting: false, email: '', name: '', reason: '', error: '', status: '' };
   function b(en, zh) { return S.lang === 'zh' ? zh : en; }
   function shellConsent() {
     try { return window.parent !== window && window.parent.kus98 && window.parent.kus98.consent; } catch (_) { return null; }
@@ -997,6 +998,7 @@
   }
 
   function browserSignIn() {
+    if (accessRequest.open) return requestAccessView();
     var root = h('section', { class: 'signin' }, h('h2', { text: b('Private Glaud', 'Glaud 私人转写') }),
       h('p', { text: b('For invited members. Sign in with your email to upload a recording. Telegram is optional.', '仅向受邀成员开放。使用邮箱验证码登录即可上传录音，无需 Telegram。') }));
     var form = h('form');
@@ -1033,6 +1035,9 @@
       });
     });
     root.appendChild(form);
+    root.appendChild(h('button', { class: 'btn ghost', type: 'button', text: b('Request access', '申请使用'), onclick: function () {
+      accessRequest.open = true; render();
+    } }));
     root.appendChild(h('p', { class: 'hint', text: b('Sign-in uses a secure cookie for up to seven days. Only you can see your recordings.', '登录使用最长七天有效的安全 Cookie，只有你能查看自己的录音。') }));
     var legacy = h('details', { class: 'telegram-alternative', open: !!loginAttempt }, h('summary', { text: b('Existing Telegram members', '已有的 Telegram 成员') }));
     legacy.appendChild(telegramSignIn()); root.appendChild(legacy);
@@ -1043,6 +1048,52 @@
     S.me = me;
     var language = me && me.preferences && me.preferences.language;
     if (LANGS.indexOf(language) >= 0) S.lang = language;
+  }
+
+  function requestAccessView() {
+    var request = accessRequest;
+    var root = h('section', { class: 'signin' }, h('h2', { text: b('Request Glaud access', '申请使用 Glaud') }),
+      h('p', { text: b('Verify your email, then wait for the owner to approve your request. Approval gives access to Glaud only.', '验证邮箱后，请等待管理员审核。通过申请仅获得 Glaud 使用权限。') }));
+    if (request.status) {
+      root.appendChild(h('p', { role: 'status', text: request.status === 'pending'
+        ? b('Your request is waiting for approval. If approved, you will receive an email with the sign-in link.', '申请已提交，正在等待审核。通过后将收到包含登录链接的邮件。')
+        : request.status === 'approved' ? b('This email already has access. Return to sign-in.', '此邮箱已有使用权限，请返回登录。')
+        : b('This request was not approved.', '此申请未通过审核。') }));
+    } else {
+      var form = h('form');
+      [['name', b('Your name', '姓名'), 'text', 60], ['email', b('Your email', '邮箱'), 'email', 254], ['reason', b('What would you use Glaud for? (optional)', '使用 Glaud 的用途（选填）'), 'text', 600]].forEach(function (field) {
+        var input = h('input', { id: 'request-' + field[0], type: field[2], maxlength: field[3], required: field[0] !== 'reason', value: request[field[0]], disabled: request.waiting });
+        input.addEventListener('input', function () { request[field[0]] = input.value; });
+        form.appendChild(h('label', { for: 'request-' + field[0], text: field[1] })); form.appendChild(input);
+      });
+      var code;
+      if (request.sent) {
+        form.appendChild(h('p', { text: b('Enter the eight-digit code sent to your email. It verifies this request and does not sign you in.', '请输入邮件中的 8 位验证码。此验证码用于确认申请，不会直接登录。') }));
+        code = h('input', { id: 'request-code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{8}', maxlength: 8, required: true, disabled: request.waiting });
+        form.appendChild(h('label', { for: 'request-code', text: b('Request verification code', '申请验证码') })); form.appendChild(code);
+      }
+      form.appendChild(h('button', { class: 'btn', type: 'submit', disabled: request.waiting, text: request.waiting ? t('loading') : request.sent ? b('Submit request', '提交申请') : b('Verify email', '验证邮箱') }));
+      if (request.sent) form.appendChild(h('button', { class: 'btn ghost', type: 'button', disabled: request.waiting, text: b('Request a new code', '重新申请验证码'), onclick: function () { request.sent = false; request.error = ''; render(); } }));
+      if (request.error) form.appendChild(h('p', { role: 'alert', text: request.error }));
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault(); var consent = shellConsent(); if (consent && !await consent.ask('glaud')) return;
+        var action = request.sent ? 'verify' : 'start', payload = { email: request.email.trim(), name: request.name.trim(), reason: request.reason.trim() };
+        if (code) payload.code = code.value.trim();
+        request.waiting = true; request.error = ''; render();
+        api('POST', 'api/access/request/' + action, payload).then(function (result) {
+          request.waiting = false;
+          if (action === 'start') request.sent = true; else request.status = result.status;
+          render();
+        }).catch(function (error) {
+          request.waiting = false; request.error = error.status === 401 ? b('The code is wrong or expired. Request a new code if needed.', '验证码错误或已过期，请重试或重新申请。')
+            : error.status === 429 ? b('Please wait a minute before requesting another code.', '请稍候一分钟再申请验证码。')
+            : b('Could not submit the request. Please try again.', '暂时无法提交申请，请重试。'); render();
+        });
+      });
+      root.appendChild(form);
+    }
+    root.appendChild(h('button', { class: 'btn ghost', type: 'button', disabled: request.waiting, text: b('Back to sign-in', '返回登录'), onclick: function () { request.open = false; render(); } }));
+    return root;
   }
 
   function rememberExport(format) {

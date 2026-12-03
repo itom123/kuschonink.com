@@ -131,6 +131,7 @@ addEventListener('keydown', (e) => {
 // Start-up, log-on, log-off and shut-down live in their own file, loaded when needed.
 const boot = () => import('./boot');
 commands.register('logoff', () => boot().then((m) => m.logOff()));
+commands.register('switch-user', () => boot().then((m) => m.switchUser()));
 commands.register('shutdown', () => boot().then((m) => m.shutDownDialog()));
 if (html.dataset.boot) {
   boot()

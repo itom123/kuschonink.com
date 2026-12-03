@@ -4,15 +4,15 @@
 
 ## 1. 是什么 What it is
 
-普通访客都以 **Guest** 身份登录，名字不能改，也没有密码。只有你能通过一个隐藏的登录页进入**管理模式**：
-`kuschonink.com/admin`（网站上没有任何链接指向它，也不在 sitemap 里）。密码和验证码都在服务器上检查
-（`worker/admin.ts`），浏览器里从不检查。
+普通访客在桌面登录窗口使用 **Guest**，无需密码。你可以把用户名改成 **Admin** 或 **Administrator**，
+输入管理员密码和身份验证器验证码，在同一个桌面进入管理模式。已在浏览时，使用 **开始 ▸ 切换用户**。
+密码和验证码仍由服务器（`worker/admin.ts`）检查。`/admin` 是管理工具文件夹，不再提供单独的登录表单。
 
-Everyone else logs on as **Guest**: the name can't be changed and there's no
-password. Only you can enter **admin mode**, through a hidden log-on page:
-`kuschonink.com/admin` (nothing on the site links to it, and it isn't in the
-sitemap). The password and the code are checked on the server
-(`worker/admin.ts`), never in the browser.
+Use **Guest** in the desktop log-on to browse without a password. Change the
+name to **Admin** or **Administrator**, then enter your password and
+authenticator code to manage the site on the same desktop. While browsing,
+use **Start ▸ Switch User**. The server (`worker/admin.ts`) checks both
+credentials. `/admin` is the tools folder; it has no separate log-on form.
 
 管理模式下：
 
@@ -185,3 +185,26 @@ Then `npm run build`, `npm run preview`, and open
 | `worker/admin-files.ts`, `src/lib/admin-files.ts` | 编辑网站：哪些文件能改、页面用哪些文件、不能运行代码的检查、保存、图片、新项目、更改记录 Editing the site: which files may change, which files a page uses, the no-running-code check, saving, pictures, new projects, changes |
 | `src/pages/admin/edit.astro`, `changes.astro`; `src/scripts/admin/editor.ts`, `changes.ts`, `site.ts`, `ui.ts` | 记事本、更改记录、上传图片和新建项目的对话框 Notepad, Changes, the Upload Picture and New Project dialogs |
 | `src/styles/admin.css` | 样式 Styles |
+
+## Glaud 使用申请 Glaud access requests
+
+管理文件夹 ▸ **Glaud 使用申请**：查看待审核、已通过、未通过的申请；通过或拒绝；管理成员、绑定已有成员邮箱、停用访问和调整人数上限。
+申请人先在 Glaud 登录页验证邮箱，待审核期间不能上传。通过仅授予 Glaud 使用权限，不授予网站管理权限。
+通过时发送一封邮件；拒绝不发邮件。人数已满时，先停用成员或明确提高上限。默认保留原有三名成员和三人上限。
+
+Administration ▸ **Glaud access requests** lists pending, approved and
+rejected applications. Approve/reject, link an existing member's email,
+revoke/restore access, and set the active-member limit (1–50). The initial
+three accounts and three-member cap are preserved. Applicants verify their
+email first; pending applicants cannot upload. Approval grants Glaud access
+only. It emails the applicant; rejection sends no email. A full group needs
+a revoked account or an explicit capacity increase before approval.
+
+An approval that cannot deliver email still grants access. The list shows
+the delivery state and offers an explicit retry. Concurrent approvals and
+repeated clicks do not duplicate accounts or repeat a confirmed delivery.
+The Worker checks the site admin session, then signs a short-lived proof
+bound to the exact backend action and body. Admin passwords and authenticator
+secrets never go to Glaud. The private member registry remains authoritative.
+All request records expire after 90 days; approved memberships and account
+preferences remain. The last 1,000 aggregate action entries are bounded.

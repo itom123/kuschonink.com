@@ -512,3 +512,14 @@ GUIDES_COOKIE_SECRET=made-up-key-of-32-or-more-characters
 
 Then open `/guides/<slug>` and log on with each, to see both views. Without
 `.dev.vars` the guides say they aren't open yet.
+
+### Shared Guest and Administrator log-on
+
+The desktop log-on accepts Guest for public browsing, or Admin/Administrator
+for owner authentication using the existing server-checked password and
+authenticator code. Start ▸ Switch User opens this same dialog. The password
+is a real masked input and is never stored in browser storage. The username
+and visible admin flag grant no authority. `/admin` holds administration
+tools and routes sign-in through the shared desktop dialog. Admin sessions
+are rechecked when returning to a tab and every minute; logout clears the
+Glaud request/member view. See `docs/ADMIN.md` for Glaud access approvals.

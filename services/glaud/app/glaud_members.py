@@ -58,7 +58,12 @@ class Members:
     def __init__(self, data, limit=3):
         self.data = Path(data)
         self.path = self.data / 'members.json'
-        self.limit = limit
+        self.default_limit = limit
+
+    @property
+    def limit(self):
+        value = self.read().get('limit', self.default_limit)
+        return value if type(value) is int and 1 <= value <= 50 else self.default_limit
 
     @contextlib.contextmanager
     def lock(self):

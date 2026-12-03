@@ -208,6 +208,9 @@ def cleanup(cfg, dry_run=False, now=None):
                 inside(path, data)
                 if not dry_run:
                     shutil.rmtree(path)
+    from glaud_access import Access
+    from glaud_members import Members
+    report['access_requests'] = Access(Members(data)).cleanup(dry_run=dry_run, now=clock)
     return report
 
 
