@@ -200,6 +200,17 @@ email first; pending applicants cannot upload. Approval grants Glaud access
 only. It emails the applicant; rejection sends no email. A full group needs
 a revoked account or an explicit capacity increase before approval.
 
+The Administration folder has a prominent **Glaud** shortcut above its tool
+icons. **Start ▸ Glaud Access Requests** opens it directly from any window in
+admin mode. Admin page navigation always fetches current HTML, including
+when reopening the folder already on screen; it is not kept in the desktop's
+page cache. After a deployment, refresh a tab that was already open once to
+load the new desktop scripts. Direct address: `https://kuschonink.com/admin/glaud`.
+
+On first use, cookie consent opens above the log-on rather than behind its
+input shield. The log-on resumes only after that choice, and the server
+still requires the password and authenticator code before showing tools.
+
 An approval that cannot deliver email still grants access. The list shows
 the delivery state and offers an explicit retry. Concurrent approvals and
 repeated clicks do not duplicate accounts or repeat a confirmed delivery.

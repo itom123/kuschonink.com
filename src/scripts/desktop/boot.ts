@@ -201,7 +201,16 @@ export function logOn(initial = 'Guest', switching = false): Promise<string> {
       try {
         const { kus } = await import('../admin/ui');
         const consent = kus()?.consent;
-        if (consent && !await consent.ask('admin')) return;
+        if (consent && !consent.allows('cookie')) {
+          // Consent is a desktop modal. Let it receive focus and pointer
+          // input above the log-on, then restore the shield before auth.
+          delete html.dataset.boot;
+          shield(false);
+          let allowed = false;
+          try { allowed = await consent.ask('admin'); }
+          finally { html.dataset.boot = 'login'; shield(true); }
+          if (!allowed) return;
+        }
         const auth = await import('../admin/api');
         const result = await auth.api('/login', { password: pass.value, code: value });
         code.value = '';
