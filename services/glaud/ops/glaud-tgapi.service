@@ -1,0 +1,24 @@
+[Unit]
+Description=Glaud app: self-hosted Telegram Bot API server (local mode, files up to 2 GB), published on 127.0.0.1:18090
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=TGAPI_IMAGE=localhost/telegram-bot-api:7232881b39df
+UMask=0077
+ExecStartPre=/usr/bin/mkdir -p -m 0700 %h/glaud-app/tgapi %h/glaud-app/tgapi-tmp
+# --user 0:0 is the host user inside rootless podman, so the app (same host user) can read the files.
+# api_id/hash come from the podman secrets tgapi_id / tgapi_hash (shared with the cell sidecars).
+ExecStart=/usr/bin/podman run --rm --replace --name glaud-tgapi --publish 127.0.0.1:18090:18081 --user 0:0 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=67108864 --memory 1g --cpus 1 --pids-limit 256 --secret tgapi_id,type=env,target=TELEGRAM_API_ID --secret tgapi_hash,type=env,target=TELEGRAM_API_HASH --volume %h/glaud-app/tgapi:/var/lib/telegram-bot-api --volume %h/glaud-app/tgapi-tmp:/var/tmp/tgapi ${TGAPI_IMAGE} --local --http-port=18081 --dir=/var/lib/telegram-bot-api --temp-dir=/var/tmp/tgapi --verbosity=1
+# The probe lives in a script: systemd strips backslashes from \" inside unit command lines.
+ExecStartPost=/bin/bash %h/glaud-app/ops/tgapi-probe.sh
+ExecStop=/usr/bin/podman stop --time 15 glaud-tgapi
+ExecStopPost=-/usr/bin/podman rm -f --ignore glaud-tgapi
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+TimeoutStopSec=25
+
+[Install]
+WantedBy=default.target

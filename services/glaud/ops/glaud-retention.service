@@ -1,0 +1,15 @@
+[Unit]
+Description=Glaud app: retention (old job sources, Bot API media, leftover engine work dirs); logs counts only
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/glaud-app/config.env
+ExecStart=/bin/bash %h/glaud-app/ops/retention.sh
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+LockPersonality=yes

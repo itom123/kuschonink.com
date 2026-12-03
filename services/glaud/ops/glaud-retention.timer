@@ -1,0 +1,10 @@
+[Unit]
+Description=Glaud app: daily retention
+
+[Timer]
+OnCalendar=*-*-* 04:20:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

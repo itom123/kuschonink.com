@@ -34,6 +34,7 @@ import { handleSuggest, type SuggestDeps } from './suggest';
 import { ipqsLookup } from './ipqs';
 import { handleNotes, isNotesPath, type NotesBucket, type NotesDeps } from './notes';
 import { handleWhoami, WHOAMI_PATH } from './whoami';
+import { handleGlaud, isGlaudPath } from './glaud';
 
 // The Durable Object class must be exported from the Worker's main module.
 export { Guard } from './guard-do';
@@ -116,6 +117,7 @@ interface Env {
   NOTES_TOKEN?: string;
   /** Rate limiting binding: publishing calls per minute per visitor. Optional. */
   NOTES_LIMIT?: RateLimit;
+  GLAUD_LOGIN_LIMIT?: RateLimit;
 }
 
 async function siteverify(secret: string, token: string, ip: string | null): Promise<TurnstileResult> {
@@ -348,6 +350,10 @@ const DAILY = '17 3 * * *';
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (isGlaudPath(url.pathname)) return handleGlaud(request, {
+      fetch: req => fetch(req),
+      allow: env.GLAUD_LOGIN_LIMIT ? async key => (await env.GLAUD_LOGIN_LIMIT!.limit({ key })).success : undefined,
+    });
     if (url.pathname === CONTACT_PATH) return handleContact(request, depsFor(env));
     if (url.pathname === DRAWING_PATH) return handleDrawing(request, depsFor(env));
     if (url.pathname === WHOAMI_PATH) return handleWhoami(request, whoamiDeps(env));
