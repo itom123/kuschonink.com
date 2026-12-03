@@ -41,6 +41,7 @@ const controllers = new Map<string, AbortController>();
 const seqs = new Map<string, number>();
 let buildId = '';
 let busyCount = 0;
+const adminPath = (path: string) => path === '/admin' || path.startsWith('/admin/');
 
 const isExecutable = (s: HTMLScriptElement) => {
   const t = (s.getAttribute('type') ?? '').trim().toLowerCase();
@@ -74,8 +75,9 @@ function until<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
 
 async function fetchPage(url: URL, reload = false, signal?: AbortSignal): Promise<Page> {
   const key = cleanPath(url.pathname);
+  const admin = adminPath(key);
   if (!reload) {
-    const hit = cache.get(key);
+    const hit = admin ? undefined : cache.get(key);
     if (hit) {
       cache.delete(key);
       cache.set(key, hit);
@@ -87,7 +89,7 @@ async function fetchPage(url: URL, reload = false, signal?: AbortSignal): Promis
   const p = (async () => {
     const res = await fetch(url.pathname, {
       headers: { Accept: 'text/html' },
-      cache: reload ? 'no-cache' : 'default',
+      cache: admin ? 'no-store' : reload ? 'no-cache' : 'default',
       credentials: 'same-origin',
       // A shared request isn't stopped by one of those waiting for it (a double-tap's
       // second navigation stops the first, and then waits for the same page).
@@ -100,7 +102,7 @@ async function fetchPage(url: URL, reload = false, signal?: AbortSignal): Promis
     // Redirected to another page, not just to another spelling of this one (/image/ → /image).
     const to = cleanPath(end.pathname);
     if (res.redirected && (to !== key || end.search)) page.url = to + end.search;
-    if (/no-store/i.test(res.headers.get('cache-control') ?? '')) {
+    if (admin || /no-store/i.test(res.headers.get('cache-control') ?? '')) {
       cache.delete(key);
       noStore.add(key);
       if (page.url) noStore.add(to);
@@ -123,7 +125,7 @@ export function prefetch(href: string) {
   try {
     const url = new URL(href, location.href);
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (!isPageUrl(url) || conn?.saveData || noStore.has(cleanPath(url.pathname))) return;
+    if (!isPageUrl(url) || adminPath(cleanPath(url.pathname)) || conn?.saveData || noStore.has(cleanPath(url.pathname))) return;
     fetchPage(url).catch(() => {});
   } catch { /* ignore */ }
 }
@@ -288,7 +290,9 @@ export async function navigate(input: string | URL, o: NavOpts = {}): Promise<vo
   let win = winOf(app);
   const winHistory = o.winHistory ?? true;
 
-  if (win && !o.reload && shows(win, askedPath)) return bringForward(win, asked, app, o);
+  // Refresh the tools folder when selected again, while preserving an open
+  // editor/queue and any unsaved work when bringing that window forward.
+  if (win && !o.reload && askedPath !== '/admin' && shows(win, askedPath)) return bringForward(win, asked, app, o);
 
   const seq = (seqs.get(app) ?? 0) + 1;
   seqs.set(app, seq);
