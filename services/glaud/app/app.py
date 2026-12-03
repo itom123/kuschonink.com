@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Glaud app: Telegram bot poller + outbox sender + Mini App HTTP API (one process, three threads).
 
-Python 3.12, stdlib only. Config comes from the environment (systemd EnvironmentFile), see
+    Python 3.12; email identity proofs use the OS cryptography package. Config comes from the environment, see
 glaud_common.load_config. Logs are structured one-liners: event + update id + uid hash only.
 Never logs tokens, initData, Telegram ids, file ids or message text.
 """
@@ -32,6 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import glaud_common as gc  # noqa: E402
 from botapi import BotApi, BotApiError  # noqa: E402
 from glaud_web import Browser, WebError  # noqa: E402
+from glaud_members import Members, MemberError, verify_email_proof  # noqa: E402
+from glaud_retention import StorageError, check_storage, storage_usage, expiry  # noqa: E402
 
 TG_API_PREFIX = '/var/lib/telegram-bot-api'
 AUTH_MAX_AGE = 24 * 3600
@@ -678,6 +680,7 @@ class App:
         self.menu_done = False
         self._ob: dict[str, dict] = {}
         self.server: ThreadingHTTPServer | None = None
+        self.members = Members(self.data, cfg.get('member_limit', 3))
         self.browser = Browser(self)
 
     # ---- state
@@ -704,6 +707,8 @@ class App:
 
     # ---- allowlist, language
     def is_allowed(self, tg_id: int) -> bool:
+        if self.cfg.get('invite_only'):
+            return self.members.by_telegram(tg_id) is not None
         for name in ('allowlist.json', 'manual-allowlist.json'):
             obj = _safe_read_json(self.data / name, {})
             users = obj.get('users') if isinstance(obj, dict) else None
@@ -712,6 +717,9 @@ class App:
         return False
 
     def user_lang(self, uid: str, language_code: str | None = None) -> str:
+        preferred = self.members.preferences(uid)['language']
+        if preferred:
+            return preferred
         chosen = self.load_state()['lang'].get(uid)
         if chosen in gc.LANGS:
             return chosen
@@ -872,6 +880,7 @@ class App:
             new_lang = gc.normalize_lang(arg)
             if new_lang:
                 self.update_state(lambda st: st['lang'].__setitem__(uid, new_lang))
+                self.members.save_preferences(uid, {'language': new_lang})
                 self.reply(chat_id, T(new_lang, 'lang_set'))
             else:
                 self.reply(chat_id, T(lang, 'lang_usage'))
@@ -929,7 +938,14 @@ class App:
         created = False
         try:
             try:
-                sha, nbytes = move_with_hash(src, jdir / 'source' / name, max_bytes)
+                with self.browser.storage_lock:
+                    check_storage(self.cfg, uid, src.stat().st_size)
+                    sha, nbytes = move_with_hash(src, jdir / 'source' / name, max_bytes)
+            except StorageError:
+                src.unlink(missing_ok=True)
+                self.reply(chat_id, '存储空间已满，请删除旧录音或等待自动清理。' if lang == 'zh' else
+                           'Storage is full. Delete an older recording or wait for automatic cleanup.')
+                return
             except ValueError:
                 self.reply(chat_id, T(lang, 'too_large', limit=human_size(max_bytes)))
                 return
@@ -1300,7 +1316,7 @@ class Handler(BaseHTTPRequestHandler):
         self._body_taken = False
         try:
             self._route(method)
-        except (ApiError, WebError) as e:
+        except (ApiError, WebError, MemberError, StorageError) as e:
             self._drain_body()
             self._json(e.status, {'error': e.code})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
@@ -1347,17 +1363,20 @@ class Handler(BaseHTTPRequestHandler):
                 body = fh.read(8 * 1024 * 1024)
         except OSError:
             raise ApiError(404, 'not-found') from None
+        if name == 'index.html' and self.headers.get('X-Glaud-Browser') == '1':
+            body = body.replace(b'<script src="https://telegram.org/js/telegram-web-app.js"></script>', b'')
         self._send(200, body, ctype)
 
     def _auth(self) -> tuple[str, dict]:
         user = verify_init_data(self.headers.get('X-Telegram-Init-Data', ''), self.app.token)
-        if user is None:
-            user = self.app.browser.user(self)
+        if user is not None:
+            if not self.app.is_allowed(user['id']):
+                raise ApiError(403, 'not-allowed')
+            return gc.uid_for(user['id']), user
+        user = self.app.browser.user(self)
         if user is None:
             raise ApiError(401, 'unauthorized')
-        if not self.app.is_allowed(user['id']):
-            raise ApiError(403, 'not-allowed')
-        return gc.uid_for(user['id']), user
+        return user.get('_uid') or gc.uid_for(user['id']), user
 
     def _job(self, uid: str, job_id: str) -> tuple[Path, dict]:
         try:
@@ -1372,6 +1391,15 @@ class Handler(BaseHTTPRequestHandler):
         return jdir, meta
 
     def _api(self, method: str, segs: list[str], query: dict) -> None:
+        if segs == ['auth', 'email', 'eligible']:
+            self._need(method, 'POST')
+            self.app.browser.csrf(self)
+            self._read_body()
+            proof = verify_email_proof(self.headers.get('X-Glaud-Email-Proof', ''), self.app.cfg.get('email_public_key'), 'admission')
+            if not proof:
+                raise ApiError(401, 'unauthorized')
+            self._json(200, {'allowed': self.app.members.by_email(proof['email']) is not None})
+            return
         if len(segs) == 2 and segs[0] == 'auth':
             self.app.browser.auth(self, method, segs[1])
             return
@@ -1381,8 +1409,39 @@ class Handler(BaseHTTPRequestHandler):
             self.app.browser.upload(self, method, segs, uid, user)
         elif segs == ['me']:
             self._need(method, 'GET')
+            member = self.app.members.get(uid) or {}
             self._json(200, {'lang': self.app.user_lang(uid, user.get('language_code')), 'allowed': True,
-                             'notes': self.app.notes, 'max_bytes': self.app.cfg['max_bytes']})
+                             'notes': self.app.notes, 'max_bytes': self.app.cfg['max_bytes'],
+                             'admin': bool(member.get('active') and member.get('admin')), 'email': member.get('email'),
+                             'preferences': self.app.members.preferences(uid),
+                             'retention': {'audio_days': self.app.cfg.get('retention_days', 7),
+                                           'transcript_days': self.app.cfg.get('result_retention_days', 30)}})
+        elif segs == ['preferences']:
+            if method == 'GET':
+                self._json(200, self.app.members.preferences(uid))
+            elif method == 'POST':
+                self.app.browser.csrf(self)
+                self._json(200, self.app.members.save_preferences(uid, self._read_body()))
+            else:
+                raise ApiError(405, 'method-not-allowed')
+        elif segs == ['storage']:
+            self._need(method, 'GET')
+            usage = storage_usage(self.app.data)
+            used = usage['users'].get(uid, 0) + usage['reserved'].get(uid, 0)
+            self._json(200, {'used_bytes': used, 'limit_bytes': self.app.cfg.get('user_storage_bytes', 4 * 1024**3),
+                             'recordings': usage['jobs'].get(uid, 0), 'recording_limit': self.app.cfg.get('max_saved_jobs', 200),
+                             'last_cleanup_at': (gc.read_json(self.app.data / 'retention-last.json', {}) or {}).get('finished_at')})
+        elif segs == ['members']:
+            actor = self.app.members.get(uid)
+            if not actor or not actor.get('active') or not actor.get('admin'):
+                raise ApiError(403, 'admin-required')
+            if method == 'GET':
+                self._json(200, self.app.members.listing())
+            elif method == 'POST':
+                self.app.browser.csrf(self)
+                self._json(200, self.app.members.save_member(actor, self._read_body()))
+            else:
+                raise ApiError(405, 'method-not-allowed')
         elif segs == ['jobs']:
             self._need(method, 'GET')
             self._json(200, {'jobs': self._list_jobs(uid)})
@@ -1440,6 +1499,7 @@ class Handler(BaseHTTPRequestHandler):
                 'duration_s': meta.get('duration_s'), 'speakers': meta.get('speakers'), 'eta_minutes': meta.get('eta_minutes'),
                 'error': meta.get('error'), 'notes_count': len(meta.get('notes') or []),
                 'analyzing_notes': bool(meta.get('analyzing_notes')),
+                'expires_at': expiry(meta, self.app.cfg.get('result_retention_days', 30)),
             })
         return out
 
@@ -1461,6 +1521,7 @@ class Handler(BaseHTTPRequestHandler):
         out['utterances'] = utts
         out['speaker_names'] = names
         out['name'] = (meta.get('source') or {}).get('name')
+        out['expires_at'] = expiry(meta, self.app.cfg.get('result_retention_days', 30))
         out['warnings'] = list(meta.get('warnings') or [])
         out['analyzing_notes'] = bool(meta.get('analyzing_notes')) or any(
             p.name.endswith('.analyze.json') for p in gc.queued_for(self.app.data, jdir.name))
@@ -1529,6 +1590,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     cur.pop(k, None)  # empty name resets to the raw label
             gc.atomic_write_json(jdir / 'speakers.json', cur)
+        self.app.members.remember_speakers(uid, clean.values())
         self._json(200, {'speaker_names': cur})
 
     def _delete(self, uid: str, job_id: str) -> None:
@@ -1584,6 +1646,10 @@ class Handler(BaseHTTPRequestHandler):
         if obj is None:
             raise ApiError(403, 'invalid-token')
         jdir, meta = self._job(obj['u'], obj['j'])
+        if self.app.cfg.get('invite_only'):
+            member = self.app.members.get(obj['u'])
+            if not member or not member.get('active'):
+                raise ApiError(403, 'not-allowed')
         self._send_export(jdir, meta, obj['f'])
 
 

@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'app'))
 if sys.platform == 'win32':  # glaud_common uses fcntl; only for running the suite on a dev PC
     fc = types.ModuleType('fcntl')
-    fc.LOCK_EX, fc.LOCK_UN, fc.flock = 2, 8, lambda fd, op: None
+    fc.LOCK_EX, fc.LOCK_UN, fc.LOCK_NB, fc.flock = 2, 8, 4, lambda fd, op: None
     sys.modules.setdefault('fcntl', fc)
 
 import glaud_common as gc  # noqa: E402
@@ -291,7 +291,9 @@ class TestHttpApi(TmpMixin, unittest.TestCase):
         st, body = self.c.j('GET', '/glaud/api/me', init=make_init_data(user_id=USER_B))
         self.assertEqual((st, body), (403, {'error': 'not-allowed'}))
         st, body = self.c.j('GET', '/glaud/api/me', init=self.init)
-        self.assertEqual((st, body), (200, {'lang': 'en', 'allowed': True, 'notes': True, 'max_bytes': 2147483648}))
+        self.assertEqual((st, body), (200, {'lang': 'en', 'allowed': True, 'notes': True, 'max_bytes': 2147483648,
+            'admin': False, 'email': None, 'preferences': {'language': None, 'export_format': 'txt', 'speaker_names': []},
+            'retention': {'audio_days': 7, 'transcript_days': 30}}))
         st, h, _ = self.c.req('GET', '/glaud/api/me', init=self.init)
         self.assertEqual(h['cache-control'], 'no-store')
 

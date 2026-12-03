@@ -1,97 +1,125 @@
-# Glaud on kuschonink.com
+# Private Glaud
 
-Glaud opens at `/glaud` in its own Xiangyin 98 window, from the desktop or
-Start menu. Its browser app lives at `/glaud/app/`. The existing Telegram
-Mini App at `https://connect.getag.org/glaud/` continues to work.
+Glaud is an invitation-only recording workspace at `/glaud`, inside Xiangyin
+98. It has no public desktop or Start menu entry, is excluded from the
+sitemap, and carries `noindex`. Knowing the link grants no access.
 
-Visitors use the same Telegram account and the same Glaud access list.
-This change does not open anonymous GPU access or enrol new accounts.
-Recordings, transcript edits and exports share the existing per-user store.
-Transcription remains the current transcript-only service; no paid notes
-generation is enabled.
+## Members and sign-in
 
-## Design
+Invited members use an email sign-in code. Telegram is optional; the
+website edition loads no Telegram SDK or other Telegram resource. Existing
+Telegram members can still use the bot and Mini App.
 
-Reuse Xiangyin 98's desktop window and controls. The browser edition uses
-silver `#c0c0c0`, navy `#000080`, white `#ffffff`, black `#000000`, and grey
-`#808080`, with Tahoma/system sans serif text. A recording's transcript is
-the main document. Upload controls precede the recording list; speaker
-names and search stay beside the transcript. Content is left aligned and
-the existing Telegram interface retains its own theme. Avoid a separate
-marketing landing page or a second desktop inside the window.
+The owner manages access in **Members**. Adding an email grants permission
+but sends no invitation message; share the private link yourself. Existing
+Telegram members can have an email linked to their existing account. An
+established email cannot be replaced with someone else's address, which
+would otherwise hand that person the old account's files.
 
-## Sign-in
+The active group is capped at **three members** initially, preserving the
+existing three accounts. Revoke access before adding another person. The
+ClawHub allowlist sync timer is disabled: joining another ClawHub bot never
+automatically admits someone to Glaud. Every request checks the current
+private member registry, so revocation also blocks existing sessions.
 
-1. The browser creates a ten-minute pending attempt and receives a random
-   HttpOnly cookie. Only its hash is stored on UK-02.
-2. Open the bot link, compare the six-digit browser code with the bot's
-   message, then explicitly approve. The Telegram sender must be on the
-   existing access list and in a private chat.
-3. The initiating browser exchanges its cookie once for a seven-day session.
-   The session is opaque, stored hashed, revocable by logout, and checked
-   against the current access list on every request.
+Email codes have eight digits, expire after ten minutes, allow five guesses,
+and are single-use and bound to the requesting browser. There is a 60-second
+resend delay, six-code hourly limit per invited email, and an edge IP limit.
+An unlisted address gets the same browser response but no email. A secure
+HttpOnly cookie keeps a verified session for seven days; logout revokes it.
 
-No BotFather/OIDC secret is required for this bot-confirmation flow. It uses
-[Telegram bot deep links](https://core.telegram.org/bots/features#deep-linking).
-The six-digit code is a comparison aid; it cannot authenticate a browser.
-The 256-bit pending cookie and explicit bot approval are both required.
-The site asks its existing cookie choice before starting a sign-in.
+Cloudflare's existing Email Service binding sends from
+`noreply@kuschonink.com`. The private Durable Object named `glaud-auth`, using
+the existing Guard class/binding, holds hashed challenges and session tokens.
+It generates and stores its signing key privately. Only its public key is
+pinned on UK-02. The server verifies short-lived RSA-PSS identity proofs,
+then checks membership; a caller-supplied identity header is never trusted.
+No shared secret or Telegram bot key is copied into the website repository
+or Cloudflare's environment. The owner inbox already configured on this
+site is the initial email administrator.
 
-## Uploads and privacy
+## Files and preferences
 
-- Audio/video files up to 2 GB, streamed in 4 MiB chunks. A failed chunk
-  retries from the server's saved offset, up to three times. Keep the window
-  open; a page reload does not resume the selected local file automatically.
-- Two unfinished uploads and five queued/running jobs per user. Sixteen
-  unfinished uploads and 8 GiB reserved bytes across the service; free
-  space is checked before accepting another recording.
-- A completed upload enters the existing FIFO/GPU queue. Duplicate content
-  from the same user within the existing ten-minute window shares one job.
-  Finalisation can resume after a queue-write interruption.
-- Browser jobs report completion in the browser. Existing Telegram jobs keep
-  their bot notifications. No test Telegram messages are needed for checks.
-- Original files follow the existing seven-day retention after processing.
-  Transcripts remain until the user deletes the job. Abandoned upload parts
-  expire after one day and are swept by retention or the next upload.
-- Private responses use `no-store`. Mutations require the exact site Origin
-  and a custom request header. Account namespaces apply to every job and
-  upload route. The Worker proxies only a fixed origin and narrowly allowed
-  paths. It forwards only Glaud's own cookies, with no other site credentials.
+- Original audio/video: removed **seven days after processing finishes**.
+- Transcript, results and recording metadata: removed **30 days after
+  processing finishes**. Download exports before then if you need them later.
+- Abandoned uploads: removed after 24 hours without upload activity.
+- Completed engine work: removed after a day if left behind.
+- Existing Telegram Bot API cache: its previous two-day media cleanup remains.
 
-## Source and deployment
+The persistent account preferences are separate files: interface language,
+preferred export format, and explicitly saved speaker-name suggestions.
+Recording cleanup preserves these preferences and the member registry.
+Suggestions do not identify or automatically label a voice in later files.
+The personal recording archive, voice identities and fleet runner live
+outside this service cleanup root and are never touched.
 
-`services/glaud/` is a code-only snapshot of the live UK-02 service taken on
-3 December 2026, extended for browser access. It contains no recordings,
-allowlists, runtime state, identity registry or secrets. Its `ops/PUBLISH.md`
-records the original November deployment, rather than the current plan.
+The hourly persistent systemd timer runs cleanup with non-blocking locks.
+Active/queued jobs and active upload writes are skipped. Unknown timestamps
+and unsafe paths are reported and preserved. Paths must resolve inside the
+service data root; symlinks are not followed. A dry run changes no files.
+The last recording cleanup receipt is `data/retention-last.json`.
 
-The Cloudflare Worker (`worker/glaud.ts`) maps `/glaud/app/*` to the existing
-`sg-api.route.getag.org/glaud/*` entrance on the fixed Singapore receiver.
-The general `connect.getag.org` hostname follows the shared API routing and
-returned a TLS failure to Cloudflare subrequests during production testing;
-the fixed regional name keeps Glaud on the host where its tunnel ends.
-Caddy strips ordinary cookies there;
-the Worker forwards only Glaud's opaque cookies in `X-Glaud-Web-Cookie`.
-Caddy must redact this header from logs and permit 4 MiB bodies (`max_size
-4194304`, an exact byte count rather than the smaller decimal `4MB`) on the
-Glaud handler. Other Glaud JSON requests remain capped at 64 KiB in Python.
+Admission limits prevent storage growing unchecked between cleanups:
+4 GiB per account, 16 GiB across the service, and 200 saved recordings per
+account. Declared unfinished upload sizes reserve capacity. Files are up to
+2 GiB, sent in 4 MiB chunks; at most two unfinished uploads and five queued
+or processing recordings per member. One GiB of disk headroom is reserved.
+The UI shows the member's own storage use and transcript expiry date.
+These are application admission budgets; engine scratch can use additional
+space while a recording is processing.
 
-UK-02 serves code at `~/glaud-app/app`, with the existing user services
-`glaud-app`, `glaud-engine`, `glaud-tunnel`, `glaud-retention.timer` and its
-private configuration under `~/.config/glaud-app/`. Browser state is
-`data/web-auth.json` (0600); uploads are `data/web-uploads/<uid>/<upload-id>`.
-Keep all these runtime files out of Git and Obsidian. No credentials need to
-be added to Cloudflare for this proxy.
+The service remains transcript-only. No paid notes generation is enabled.
 
-Deploy the tested service files with private backups, first checking that
-the live files still match the captured baseline. Restart `glaud-app` only
-after its active browser uploads have finished. Do not restart the GPU
-engine, Telegram Bot API or tunnel. Validate Caddy before a graceful reload.
-Deploy the website through the existing Cloudflare Git build from `main`.
+## Runtime and maintenance
 
-Rollback: restore the service code backup and restart only `glaud-app`;
-restore the Caddy backup, validate and reload; revert the website commit.
-Leave recordings, queues, sessions and private configuration in place.
+Source: `services/glaud/`; UK-02 runtime: `~/glaud-app/app/` and `ops/`.
+Private configuration: `~/.config/glaud-app/config.env` and `secrets.env`.
+
+Private data, never in Git or Obsidian:
+
+```
+data/members.json                   invitation list and account roles
+data/users/<uid>/preferences.json    persistent preferences
+data/users/<uid>/jobs/<job>/         expiring recordings and results
+data/web-uploads/<uid>/<upload>/     temporary upload parts
+data/web-auth.json                  legacy Telegram browser sessions
+data/retention-last.json            aggregate recording-cleanup receipt
+```
+
+`ops/config.env.example` lists the policy keys. `GLAUD_ACCESS_MODE=invite-only`
+makes `members.json` authoritative. `GLAUD_MEMBER_LIMIT=3` is the active cap;
+the storage and retention limits have their own explicit settings. The
+runtime already has the OS `cryptography` package used for email proofs.
+
+The Worker proxies `/glaud/app/*` to the fixed Singapore receiver at
+`sg-api.route.getag.org/glaud/*`. The shared `connect.getag.org` hostname is
+kept for the original Telegram Mini App. Caddy strips ordinary cookies and
+must redact both `X-Glaud-Web-Cookie` and `X-Glaud-Email-Proof` from logs.
+Its Glaud body limit is exactly `4194304` bytes, matching a 4 MiB chunk.
+Python still limits JSON bodies to 64 KiB. Browser responses use `no-store`;
+mutations require the exact site Origin and a custom request header.
+
+Bootstrap members once with `ops/bootstrap-members.py`, feeding its private
+JSON input through stdin. It refuses to overwrite an existing registry.
+Pin the PEM returned by `/glaud/app/api/auth/email/key` at
+`~/.config/glaud-app/email-public-key.pem`; that endpoint contains no private
+key. Set `GLAUD_EMAIL_PUBLIC_KEY` to that path. Public-key rotation requires
+an explicit operator re-pin; the server never auto-trusts a replacement.
+
+Deploy with private source/config/unit backups and baseline hash checks.
+Restart only `glaud-app` when intake is idle; the engine and tunnels stay up.
+Install the hourly retention timer, run the cleanup dry run first, inspect
+its report, then enable it. Publish the website through the existing
+Cloudflare Git build from `main`.
 
 Checks: `npm test`, `npx astro check`, `npm run build`; on Linux,
 `python3 -m unittest discover -s services/glaud/tests -p 'test_*.py'`.
+The browser walkthrough exercises the real proxy, email-code handling,
+Python signature verification, account isolation, preferences and exports
+with a local mail stand-in. Production delivery is checked separately.
+
+Rollback stops the new retention timer before restoring the previous code,
+configuration and unit. Keep members, preferences and jobs in place. Files
+already removed by the agreed retention policy cannot be restored by a
+code rollback.

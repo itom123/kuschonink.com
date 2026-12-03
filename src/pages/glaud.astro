@@ -6,8 +6,8 @@ import { seoTitle } from '../lib/i18n';
 
 const seo = {
   ...seoTitle({ en: 'Glaud', zh: 'Glaud 录音转写' }, site.name),
-  description: 'Your recordings, in words. Transcribe audio and video with Glaud.',
-  descriptionZh: '把录音变成文字。使用 Glaud 转写音频和视频。',
+  description: 'A private recording workspace for invited members.',
+  descriptionZh: '供受邀成员使用的私人录音转写工作区。',
 };
 ---
 <Desktop seo={seo} noindex>
@@ -15,7 +15,7 @@ const seo = {
     icon="document" variant="document" address={false} menus={[]}
     bodyClass="glaud-body" status={{ en: 'Your recordings are private.', zh: '录音仅自己可见。' }}>
     <iframe src="/glaud/app/" title="Glaud" class="glaud-frame" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
-    <noscript><p><a href="https://t.me/GetagGlaudBot">Open the Glaud bot in Telegram / 在 Telegram 中打开 Glaud</a></p></noscript>
+    <noscript><p>Enable JavaScript for email sign-in and file uploads. / 请启用 JavaScript，以使用邮箱登录和文件上传。</p></noscript>
   </Window>
 </Desktop>
 <style is:global>

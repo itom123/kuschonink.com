@@ -32,7 +32,6 @@ export const DESK_ICONS: DeskIcon[] = [
   { id: 'kino', label: 'Kino', zh: 'Kino', icon: 'kino', href: '/kino', tip: 'My films, at their full quality.', tipZh: '我的影像作品，以完整画质放映。', type: 'Program', typeZh: '程序' },
   { id: 'guide', label: 'Field Guide', zh: '导览', icon: 'guide', href: '/guides', tip: 'Guides to cities and festivals, for people who have the password.', tipZh: '城市与活动导览，供拿到密码的人使用。', type: 'Program', typeZh: '程序' },
   { id: 'help', label: 'Help', zh: '帮助', icon: 'help', href: '/help', tip: 'How to use this computer (F1).', tipZh: '如何使用这台电脑（F1）。', type: 'Help file', typeZh: '帮助文件' },
-  { id: 'glaud', label: 'Glaud', zh: 'Glaud', icon: 'document', href: '/glaud', tip: 'Transcribe your recordings and save the words.', tipZh: '转写录音，保存逐字稿。', type: 'Program', typeZh: '程序' },
   { id: 'instagram', label: 'Instagram', icon: 'camera', href: site.social[0].href, external: true, shortcut: true, tip: 'Instagram (opens a new tab).', tipZh: 'Instagram（在新标签页中打开）。', type: 'Internet Shortcut', typeZh: 'Internet 快捷方式' },
   { id: 'recycle', label: 'Recycle Bin', zh: '回收站', icon: 'recycle', open: 'recycle-bin', tip: 'Icons you delete from the desktop wait here. Open it to put them back.', tipZh: '从桌面删除的图标会放在这里。打开它可以把图标放回去。', type: 'System Folder', typeZh: '系统文件夹', fixed: true },
 ];

@@ -11,6 +11,8 @@ import time
 from http.cookies import SimpleCookie
 
 import glaud_common as gc
+from glaud_members import verify_email_proof
+from glaud_retention import check_storage
 
 SESSION_COOKIE = '__Secure-glaud_session'
 PENDING_COOKIE = '__Secure-glaud_pending'
@@ -49,6 +51,7 @@ class Browser:
     def __init__(self, app):
         self.app = app
         self.lock = threading.RLock()
+        self.storage_lock = threading.RLock()
         self.path = app.data / 'web-auth.json'
         self.uploads = app.data / 'web-uploads'
 
@@ -66,6 +69,15 @@ class Browser:
             raise WebError(403, 'invalid-origin')
 
     def user(self, handler):
+        if handler.headers.get('X-Glaud-Email-Proof'):
+            proof = verify_email_proof(handler.headers['X-Glaud-Email-Proof'], self.app.cfg.get('email_public_key'))
+            member = self.app.members.by_email(proof['email']) if proof else None
+            if not member:
+                return None
+            if handler.command not in ('GET', 'HEAD'):
+                self.csrf(handler)
+            return {'id': member.get('telegram_id') or 0, '_uid': member['uid'],
+                    'language_code': self.app.members.preferences(member['uid'])['language'] or 'zh'}
         value = cookies(handler).get(SESSION_COOKIE, '')
         if not SECRET.fullmatch(value):
             return None
@@ -204,16 +216,14 @@ class Browser:
                 raise WebError(400, 'unsupported-format')
             if type(size) is not int or not 0 < size <= self.app.cfg['max_bytes']:
                 raise WebError(413, 'too-large')
-            with self.lock:
+            with self.storage_lock:
                 active = self._cleanup_uploads()
                 if sum(u == uid for u, _ in active) >= 2 or len(active) >= 16:
                     raise WebError(429, 'upload-limit')
                 if len([p for p in gc.user_jobs(self.app.data, uid)
                         if (gc.read_meta(p) or {}).get('status') in gc.STATUSES[:4]]) >= 5:
                     raise WebError(429, 'queue-full')
-                reserved = sum(m['size'] for _, m in active)
-                if reserved + size > 8 * 1024**3 or shutil.disk_usage(self.app.data).free < reserved + size + 1024**3:
-                    raise WebError(507, 'storage-full')
+                check_storage(self.app.cfg, uid, size)
                 upload_id = secrets.token_hex(16)
                 directory = self.uploads / uid / upload_id
                 directory.mkdir(mode=0o700, parents=True)
@@ -260,6 +270,8 @@ class Browser:
                                 raise WebError(400, 'upload-interrupted')
                             stream.write(chunk)
                             left -= len(chunk)
+                    meta['expires'] = time.time() + UPLOAD_TTL
+                    gc.atomic_write_json(directory / 'meta.json', meta)
                 except BaseException:
                     with open(path, 'r+b') as stream:
                         stream.truncate(offset)

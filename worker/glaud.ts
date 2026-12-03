@@ -1,4 +1,5 @@
 /** Same-origin entrance to the existing Glaud service. No bot credentials live here. */
+import { cookieValue, EMAIL_COOKIE, handleGlaudEmail, type GlaudEmailDeps } from './glaud-email.ts';
 const PREFIX = '/glaud/app/';
 // Glaud's tunnel terminates in Singapore. Use its fixed regional hostname;
 // the shared connect hostname follows the fleet's changing API DNS route.
@@ -10,6 +11,7 @@ export const isGlaudPath = (path: string) => path === '/glaud/app' || path.start
 export interface GlaudDeps {
   fetch(request: Request): Promise<Response>;
   allow?(key: string): Promise<boolean>;
+  email?: Omit<GlaudEmailDeps, 'eligible'>;
 }
 const error = (status: number, code: string) => Response.json({ error: code }, {
   status, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
@@ -29,13 +31,30 @@ export async function handleGlaud(request: Request, deps: GlaudDeps): Promise<Re
   if (!read && (request.headers.get('Origin') !== url.origin || request.headers.get('X-Glaud-Request') !== '1')) {
     return error(403, 'invalid-origin');
   }
-  if (path === 'api/auth/start' && deps.allow && !await deps.allow(request.headers.get('CF-Connecting-IP') || 'unknown')) {
+  if (/^api\/auth\/(?:start|email\/(?:start|verify))$/.test(path) && deps.allow && !await deps.allow(request.headers.get('CF-Connecting-IP') || 'unknown')) {
     return error(429, 'busy');
   }
   const length = request.headers.get('Content-Length');
   const limit = request.method === 'PUT' && /^api\/uploads\/[a-f0-9]{32}$/.test(path) ? 4 * 1024 * 1024 : 64 * 1024;
   if (length !== null && (!/^\d+$/.test(length) || Number(length) > limit)) return error(413, 'too-large');
+  if (path.startsWith('api/auth/email/')) {
+    const action = path.slice('api/auth/email/'.length);
+    if (!['key', 'start', 'verify'].includes(action)) return error(404, 'not-found');
+    if (!deps.email) return error(503, 'email-unavailable');
+    return handleGlaudEmail(request, action, { ...deps.email, eligible: async proof => {
+      const response = await deps.fetch(new Request(`${UPSTREAM}/glaud/api/auth/email/eligible`, { method: 'POST',
+        headers: { Origin: url.origin, 'X-Glaud-Request': '1', 'X-Glaud-Email-Proof': proof,
+          'Content-Type': 'application/json', 'Content-Length': '2' },
+        body: '{}', signal: AbortSignal.timeout(15000) }));
+      if (!response.ok) throw new Error('admission-unavailable');
+      return (await response.json() as { allowed?: boolean }).allowed === true;
+    } });
+  }
+  if (path === 'api/auth/logout' && deps.email && cookieValue(request, EMAIL_COOKIE)) {
+    return handleGlaudEmail(request, 'logout', deps.email as GlaudEmailDeps);
+  }
   const headers = new Headers();
+  headers.set('X-Glaud-Browser', '1');
   for (const name of ['Content-Type', 'Content-Length', 'X-Telegram-Init-Data', 'X-Upload-Offset', 'X-Glaud-Request']) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
@@ -48,6 +67,16 @@ export async function handleGlaud(request: Request, deps: GlaudDeps): Promise<Re
   }).join('; ');
   if (cookie) headers.set('X-Glaud-Web-Cookie', cookie);
   if (!read) headers.set('Origin', url.origin);
+  const nativeToken = cookieValue(request, EMAIL_COOKIE);
+  if (nativeToken && deps.email) {
+    const proof = await deps.email.auth.glaudSession(nativeToken);
+    if (!proof) {
+      const response = error(401, 'unauthorized');
+      response.headers.set('Set-Cookie', '__Secure-glaud_email=; Path=/glaud/; Max-Age=0; Secure; HttpOnly; SameSite=Lax');
+      return response;
+    }
+    headers.set('X-Glaud-Email-Proof', proof);
+  }
   try {
     const upstream = await deps.fetch(new Request(`${UPSTREAM}/glaud/${path}${url.search}`, {
       method: request.method, headers, body: read ? undefined : request.body,
@@ -62,6 +91,7 @@ export async function handleGlaud(request: Request, deps: GlaudDeps): Promise<Re
     }
     const setCookie = upstream.headers.get('Set-Cookie');
     if (setCookie && /^__Secure-glaud_(session|pending)=/.test(setCookie)) out.set('Set-Cookie', setCookie);
+    if (nativeToken && upstream.status === 401) out.append('Set-Cookie', '__Secure-glaud_email=; Path=/glaud/; Max-Age=0; Secure; HttpOnly; SameSite=Lax');
     out.set('Cache-Control', 'no-store');
     out.set('Referrer-Policy', 'no-referrer');
     out.set('X-Content-Type-Options', 'nosniff');

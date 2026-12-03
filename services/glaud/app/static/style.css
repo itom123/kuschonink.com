@@ -139,3 +139,12 @@ html.browser { color-scheme: light; --bg:#c0c0c0; --text:#000000; --hint:#444444
 .browser input[type=search],.browser input[type=text],.browser textarea { background:#ffffff; border:2px inset #ffffff; border-radius:0; }
 .browser h2.sec { text-transform:none; font-size:16px; color:#000000; }
 .browser .toast { background:#ffffe1; color:#000000; border:1px solid #000000; border-radius:0; box-shadow:none; }
+.browser .signin form { display:grid; gap:12px; margin:20px 0; }
+.browser .signin input { min-height:42px; width:100%; padding:8px; background:#ffffff; border:2px inset #ffffff; border-radius:0; }
+.browser .telegram-alternative { margin-top:24px; border-top:1px solid #808080; padding-top:12px; }
+.browser .telegram-alternative summary { cursor:pointer; }
+.browser .telegram-alternative .signin { margin:12px 0 0; border:0; padding:8px 0; }
+.browser .telegram-alternative h2 { font-size:20px; }
+.browser .members-panel input { display:block; min-height:40px; margin:10px 0; padding:8px; width:100%; background:#ffffff; border:2px inset #ffffff; }
+.browser .members-panel button { margin:4px 8px 4px 0; }
+@media(max-width:480px) { .browser .topbar { flex-wrap:wrap; } .browser .topbar h1 { min-width:55px; } }
