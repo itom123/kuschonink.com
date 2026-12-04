@@ -15,6 +15,7 @@ const errors: Record<string, Bi> = {
   'key-rejected': { en: 'AG rejected the key. Check its access and try again.', zh: 'AG 未接受此密钥，请检查权限后重试。' },
   'invalid-key': { en: 'Check the AG key and try again.', zh: '请检查 AG 密钥后重试。' },
   'rate-limited': { en: 'Too many requests. Try again in a minute.', zh: '请求过于频繁，请稍后再试。' },
+  'catalogue-unavailable': { en: 'The catalogue is unavailable. Try again. 0 AG tokens used.', zh: '书目查询暂时不可用，请重试。已使用 0 个 AG token。' },
   'provider-unavailable': { en: 'AG is unavailable. Try again shortly.', zh: 'AG 暂时不可用，请稍后再试。' },
   'unreadable-citation': missing,
   'citation-too-long': shorter,
@@ -58,7 +59,9 @@ function catalogueSource(record: ParsedRecord): Source | undefined {
 function missingText(record: ParsedRecord): Bi {
   const field = record.missing?.find(name => Object.hasOwn(missingDetail, name))
     ?? ['title', 'family', 'year'].find(name => !record[name as keyof ReferenceFields]);
-  const hint = field ? missingDetail[field] : missing;
+  const hint = record.error === 'unmatched-title'
+    ? { en: 'No clear catalogue match. Add an ISBN or the author’s name to the same box.', zh: '未找到明确匹配的书目。请在同一文本框补上 ISBN 或作者姓名。' }
+    : field ? missingDetail[field] : missing;
   if (!record.usage && !record.source && record.modelUsed === undefined) return hint;
   const usage = usageText(record);
   return { en: hint.en + ' ' + usage.en, zh: hint.zh + usage.zh };
@@ -145,7 +148,7 @@ export function initNaming(root: HTMLElement): void {
       if (!response.ok) {
         const error = parsed?.error ?? '';
         if (needsKey && ['key-required', 'key-rejected', 'invalid-key'].includes(error)) { keyDetails.hidden = false; keyDetails.open = true; }
-        const unresolved = error === 'missing-details' || error === 'unreadable-citation';
+        const unresolved = error === 'missing-details' || error === 'unreadable-citation' || error === 'unmatched-title';
         remember(text, { filename: '', message: unresolved ? missingText(parsed) : errors[error] ?? errors['provider-unavailable'],
           source: catalogueSource(parsed), retry: !unresolved && error !== 'citation-too-long' });
         return;

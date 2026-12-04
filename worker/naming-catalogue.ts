@@ -35,10 +35,14 @@ export function referenceDoi(text: string): string | null {
   return ids.size === 1 ? [...ids][0] : null;
 }
 
-async function read(url: URL, fetcher: typeof fetch): Promise<Row> {
-  const response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(5000),
+async function read(url: URL, fetcher: typeof fetch, timeoutMs = 5000): Promise<Row> {
+  const response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
     headers: { Accept: 'application/json', 'User-Agent': 'ReferenceFilenames/1.0 (https://kuschonink.com)' } });
-  if (!response.ok) { await response.body?.cancel(); return {}; }
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 404 || response.status === 410) return {};
+    throw new Error('Catalogue unavailable');
+  }
   return record(await response.json());
 }
 
@@ -49,6 +53,12 @@ function withSubtitle(title: string, subtitle: string): string {
 function compatibleTitle(a: string, b: string): boolean {
   if (!a || !b || norm(a) === norm(b)) return true;
   return mainTitle(a) === mainTitle(b) && (!/[:：]/u.test(a) || !/[:：]/u.test(b));
+}
+
+// A bibliographic search result must corroborate any subtitle in the query.
+function searchTitle(requested: string, found: string): boolean {
+  return !!found && (norm(requested) === norm(found) ||
+    (!/[:：]/u.test(requested) && norm(requested) === mainTitle(found)));
 }
 
 function merge(part: ReferenceFields, candidate: Entry): Entry | null {
@@ -81,22 +91,35 @@ async function exactBook(isbn: string, fetcher: typeof fetch): Promise<Entry | n
 async function searchBooks(part: ReferenceFields, fetcher: typeof fetch): Promise<Entry | 'ambiguous' | null> {
   const url = new URL('/search.json', ol);
   const fields = 'key,title,subtitle,author_name,first_publish_year,publish_year,editions,editions.title,editions.subtitle';
-  const query = new URLSearchParams({ title: part.title, fields, limit: '8' });
+  const query = new URLSearchParams({ fields, limit: '16' });
+  // The title field frequently indexes only the main title. A literal phrase in the
+  // general index searches subtitles too, without treating pasted text as Solr syntax.
+  if (!part.family || /[:：]/u.test(part.title)) {
+    const phrase = part.title.replace(/[‘’]/gu, "'").replace(/["\\]/gu, '\\$&');
+    query.set('q', '"' + phrase + '"');
+  } else query.set('title', part.title);
   if (part.family) query.set('author', part.family);
   url.search = query.toString();
+  // Cold work-and-edition searches regularly take longer than identifier lookups.
+  const page = await read(url, fetcher, 15_000), docs = list(page.docs);
+  // With no author to corroborate a match, another work of the same name may
+  // be hiding beyond the result window. Ask for more detail in that case.
+  if (!part.family && (Number(page.numFound ?? page.num_found) > docs.length || page.numFoundExact === false)) return 'ambiguous';
   const matches: Entry[] = [];
-  for (const item of list((await read(url, fetcher)).docs)) {
+  let matchingWorks = 0;
+  for (const item of docs) {
     const row = record(item), path = string(row.key);
     if (!/^\/works\/OL\d+W$/u.test(path)) continue;
     const work = string(row.title), edition = record(list(record(row.editions).docs)[0]);
     const subtitle = string(row.subtitle) || (norm(work) === norm(string(edition.title)) ? string(edition.subtitle) : '');
     const title = withSubtitle(work, subtitle);
-    if (!compatibleTitle(part.title, title)) continue;
+    if (!searchTitle(part.title, title)) continue;
+    const dates = list(row.publish_year).map(year);
+    if (part.year && !dates.includes(part.year) && year(row.first_publish_year) !== part.year) continue;
+    if (!part.family && ++matchingWorks > 1) return 'ambiguous';
     const by = string(list(row.author_name)[0]);
     if (!by) continue;
     const author = firstCredit(by, title) ?? { family: by, given: '' };
-    const dates = list(row.publish_year).map(year);
-    if (part.year && !dates.includes(part.year) && year(row.first_publish_year) !== part.year) continue;
     const hit = merge(part, { ...author, title, year: part.year || year(row.first_publish_year),
       source: part.year ? 'Open Library' : 'Open Library · first publication', sourceUrl: ol + path });
     if (hit) matches.push(hit);
@@ -116,14 +139,20 @@ async function crossref(part: ReferenceFields, isbn: string | null, doi: string 
     url.search = query.toString();
   }
   const result = record((await read(url, fetcher)).message);
+  const items = doi ? [result] : list(result.items);
+  // Crossref reports a total for its fuzzy query, including unrelated books. An
+  // exact full title with a substantial subtitle can still corroborate a result.
+  const subtitle = part.title.split(/[:：]/u).slice(1).join(' ');
+  const detailedTitle = norm(subtitle).length >= 12 || /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]{6}/u.test(subtitle);
+  if (!doi && !isbn && !part.family && !detailedTitle && Number(result['total-results']) > items.length) return null;
   const matches: Entry[] = [];
-  for (const item of doi ? [result] : list(result.items)) {
+  for (const item of items) {
     const row = record(item), id = string(row.DOI);
     if (!/^10\.\d{4,9}\/\S+$/iu.test(id) || (doi && id.toLowerCase() !== doi)) continue;
     if (isbn && (!list(row.ISBN).some(v => canonicalIsbn(string(v)) === isbn) ||
         !['book', 'edited-book', 'monograph', 'reference-book', 'book-set'].includes(string(row.type)))) continue;
     const title = withSubtitle(string(list(row.title)[0]), string(list(row.subtitle)[0]));
-    if (!title) continue;
+    if (!title || (!doi && !isbn && !searchTitle(part.title, title))) continue;
     const author = record(list(row.author)[0] ?? list(row.editor)[0]);
     const date = list(list(record(row.published)['date-parts'])[0])[0];
     const hit = merge(part, { family: string(author.family) || string(author.name), given: string(author.given),
@@ -137,18 +166,25 @@ async function crossref(part: ReferenceFields, isbn: string | null, doi: string 
 export async function lookupReference(raw: string, part: ReferenceFields, fetcher: typeof fetch): Promise<Entry | null> {
   const isbn = referenceIsbn(raw), doi = referenceDoi(raw);
   const titleSize = norm(part.title).length;
-  const minTitle = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(part.title) ? 4 : 10;
-  if (!isbn && !doi && (!titleSize || part.title.length > 320 || (!part.family && titleSize < minTitle))) return null;
+  if (!isbn && !doi && (!titleSize || part.title.length > 320)) return null;
   // A work's first publication date cannot identify a particular reprint or compilation.
   if (!isbn && !doi && !part.year && /(?:\b(?:edition|reprint|revised|translation|compilation|paperback|hardcover)\b|第[二三四五六七八九十\d]+版|修订版|修訂版|増補版|改訂版|개정판)/iu.test(raw)) return null;
-  if (doi) return crossref(part, isbn, doi, fetcher).catch(() => null);
-  if (isbn) {
-    const book = await exactBook(isbn, fetcher).catch(() => null);
-    if (book) { const matched = merge(part, book); if (matched) return matched; }
-  } else {
-    const book = await searchBooks(part, fetcher).catch(() => null);
-    if (book === 'ambiguous') return null;
-    if (book) return book;
+  if (doi) return crossref(part, isbn, doi, fetcher);
+  let unavailable = false;
+  try {
+    if (isbn) {
+      const book = await exactBook(isbn, fetcher);
+      if (book) { const matched = merge(part, book); if (matched) return matched; }
+    } else {
+      const book = await searchBooks(part, fetcher);
+      if (book === 'ambiguous') return null;
+      if (book) return book;
+    }
+  } catch { unavailable = true; }
+  const alternative = await crossref(part, isbn, null, fetcher);
+  if (!alternative && unavailable) {
+    // A later retry may identify the work. A timeout is not a definitive miss.
+    throw new Error('Catalogue unavailable');
   }
-  return crossref(part, isbn, null, fetcher).catch(() => null);
+  return alternative;
 }

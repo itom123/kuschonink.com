@@ -169,11 +169,11 @@ Publish a text note with the property `kuschonink-tool: reference-naming` using 
 
 The Notes API uses `/v1/notes/reference-naming/owner` for this note. Its Markdown lives under `owner-notes/` in R2. The Worker checks the Administrator session before serving the form or accepting a citation. Both responses use `no-store`.
 
-把书目记录、电子书文件名或引文粘贴到文本框，生成文件名后即可复制。工具优先在本地解析，资料缺失时可以根据 ISBN、DOI 或书名、作者查询书目。格式不规则时，由站主的 AG 网关提取线索，再按需查询。中、日、韩文署名保留原文的姓和完整的名。
+把书目记录、电子书文件名或引文粘贴到文本框，生成文件名后即可复制。只粘贴书名时，工具免费查询书目，匹配不明确时会提示补充 ISBN 或作者。格式混杂的记录可由站主的 AG 网关提取线索。中、日、韩文署名保留原文的姓和完整的名。
 
 Paste one catalogue entry, ebook filename or citation and copy the resulting filename. The reader first tries the local parser. For a catalogue entry it uses the first credited author or editor, the work’s title and the year of the item being named. A dated compilation uses its compilation year. The title stays in its original language. Chinese, Japanese and Korean given names stay in full, and Latin-script given names use initials.
 
-If something is missing, the Worker can look up an ISBN, DOI, or title and author using Open Library and Crossref. Only the identifier or extracted search terms go to a catalogue. The result links to the record used. For a work without a specified edition, an Open Library first-publication year is labelled as such. Ambiguous matches may need another detail.
+You can paste a book title on its own, including its subtitle. The Worker searches book catalogues for the author and year without using AG. If the catalogues cannot verify a match, add an ISBN or the author’s name in the same box. The Worker can also look up an ISBN, DOI, or title and author using Open Library and Crossref. Only the identifier or bibliographic search terms go to a catalogue. The result links to the record used. An Open Library first-publication year is labelled as such.
 
 Local and catalogue-only matches use zero model tokens. When a paste needs AG, the tool makes a single request to `https://api.getag.org/v1/chat/completions` with up to 1,400 characters of cleaned metadata and a 250-token completion limit. It can use the extracted fields for catalogue lookup. The default model is `gpt-5.6-luna`. The result shows token counts when AG supplies them. The production key is a Worker secret named `NAMING_AG_KEY`. An optional `NAMING_AG_MODEL` variable selects another model available to that key.
 
