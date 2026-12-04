@@ -78,7 +78,6 @@ const NOW = (l: Level): Bi => ({ en: `Your choice now: ${NAMES[l].en}.`, zh: `�
 
 /** What the bar says, by what asked for it (kus98.consent.ask). */
 const BAR: Record<string, Bi> = {
-  glaud: { en: 'Glaud needs a cookie to keep you signed in. Allow cookies?', zh: 'Glaud 需要使用 Cookie 来保持登录状态。允许使用 Cookie 吗？' },
   guide: { en: 'Field Guide needs a cookie to remember your password. Allow cookies?', zh: '导览需要使用 Cookie 来记住你的密码。允许使用 Cookie 吗？' },
   kino: { en: 'Kino needs a cookie for your ticket. Allow cookies?', zh: 'Kino 需要使用 Cookie 来保存你的入场券。允许使用 Cookie 吗？' },
 };

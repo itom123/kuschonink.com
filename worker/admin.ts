@@ -68,7 +68,6 @@ export interface AdminDeps {
   liveBuild?: () => Promise<string | null>;
   /** The repository's web address, for "Open on GitHub". */
   repoUrl?: string;
-  glaud?: (action: string, body?: Record<string, unknown>) => Promise<Response>;
   now: () => number;
   log: (...args: unknown[]) => void;
 }
@@ -179,15 +178,6 @@ async function route(req: Request, deps: AdminDeps): Promise<Response> {
     return json({ admin: true, exp: session.exp, notion: !!deps.notion, mail: !!deps.mail, routine: !!deps.fireRoutine, publish: !!deps.publish, github: !!deps.gh, repo: deps.repoUrl ?? '', guides, audiences });
   }
   if (!session.ok) return withCookies(fail('log_on_first', 401), sessionCookies(url, null));
-  if (path.startsWith('/glaud/')) {
-    const action = path.slice('/glaud/'.length);
-    if (!['overview', 'decision', 'retry', 'capacity', 'member'].includes(action)) return fail('not_found', 404);
-    if (req.method !== (action === 'overview' ? 'GET' : 'POST')) return fail('method_not_allowed', 405);
-    if (!deps.glaud) return fail('not_configured', 503);
-    const body = action === 'overview' ? undefined : await readBody(req);
-    if (body === null) return fail('bad_request', 400);
-    return deps.glaud(action, body);
-  }
   if (path === '/logout' && req.method === 'POST') {
     await deps.guard.sessionEnd(sid!);
     return withCookies(json({ ok: true }), sessionCookies(url, null));

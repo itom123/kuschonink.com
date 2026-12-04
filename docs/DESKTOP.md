@@ -521,5 +521,4 @@ authenticator code. Start ▸ Switch User opens this same dialog. The password
 is a real masked input and is never stored in browser storage. The username
 and visible admin flag grant no authority. `/admin` holds administration
 tools and routes sign-in through the shared desktop dialog. Admin sessions
-are rechecked when returning to a tab and every minute; logout clears the
-Glaud request/member view. See `docs/ADMIN.md` for Glaud access approvals.
+are rechecked when returning to a tab and every minute; logout clears the administration view. See `docs/ADMIN.md` for the site tools.

@@ -14,26 +14,10 @@ html:not([data-admin]) [data-admin-only] { display: none !important; }
 .adm-logon { display: flex; justify-content: center; align-items: flex-start; padding: 32px 12px; }
 .adm-logon .gd-logon-form { width: min(460px, 100%); }
 .adm-logon { flex-direction:column; gap:12px; }
-.glaud-admin { padding:12px; overflow:auto; height:100%; font:13px/1.4 var(--ui-font); }
-.glaud-admin h2 { font:700 15px/1.4 var(--ui-font); }
-.glaud-admin h3 { font:700 14px/1.4 var(--ui-font); }
-.glaud-admin-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-.glaud-admin-toolbar input { width:65px; }
-.glaud-admin-layout { display:grid; grid-template-columns:140px minmax(0,1fr); margin:14px 0; gap:10px; }
-.glaud-admin-folders { display:flex; flex-direction:column; gap:6px; }
-.glaud-admin-folders [aria-pressed="true"] { background:#000080; color:#fff; }
-.glaud-admin-request,.glaud-admin-member { padding:10px; margin-bottom:8px; box-shadow:var(--sunken); background:var(--window,#fff); color:var(--window-text,#000); overflow-wrap:anywhere; }
-.glaud-admin-request h3 { margin:0; }
-.glaud-admin button { margin-right:6px; }
-.glaud-request-reason { white-space:pre-wrap; }
-@media(max-width:480px) { .glaud-admin-layout { grid-template-columns:1fr; } .glaud-admin-folders { flex-direction:row; flex-wrap:wrap; } }
 .adm-msg { display: flex; gap: 6px; margin: 10px 0 0; padding: 4px 6px; background: var(--tip, #ffffe1); border: 1px solid #000; }
 .adm-msg[hidden] { display: none; }
 .adm-noscript { padding: 12px; }
 .adm-icons { display: flex; flex-wrap: wrap; gap: 14px 10px; margin: 0; padding: 10px; list-style: none; }
-.adm-glaud-shortcut { display:flex; align-items:center; gap:10px; padding:12px; margin:10px; width:fit-content; max-width:calc(100% - 20px); color:inherit; text-decoration:none; background:var(--face,#c0c0c0); box-shadow:var(--raised); font:13px/1.4 var(--ui-font); }
-.adm-glaud-shortcut:focus-visible { outline:1px dotted #000; outline-offset:-4px; }
-.adm-glaud-shortcut:hover { text-decoration:underline; }
 .adm-icons .icon { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 96px; padding: 2px; color: #000; text-align: center; text-decoration: none; background: none; border: 0; box-shadow: none; min-width: 0; min-height: 0; font: inherit; cursor: default; }
 .adm-icons .icon-label { color: #000; max-width: 92px; }
 .adm-icons .icon:focus-visible .icon-label { outline: 1px dotted #000; }
