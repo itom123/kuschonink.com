@@ -285,7 +285,7 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 
 @container (max-width: 620px) {
   .wordpad-page { padding: 0; background: #fff; scrollbar-gutter: auto; }
-  .wordpad { --wp-gutter: 20px; min-height: 100%; margin: 0 auto; padding-top: 24px; padding-bottom: 40px; box-shadow: none; }
+  .wordpad { --wp-gutter: max(20px, 1em); min-height: 100%; margin: 0 auto; padding-top: 24px; padding-bottom: 40px; box-shadow: none; }
   .wp-format, .wp-ruler { display: none; }
   .wp-standard > :is(:disabled, .tool-sep) { display: none; }
   .wp-reader > :is(.wp-reading, .tool-sep) { display: none; }
