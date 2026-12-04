@@ -125,19 +125,27 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 }
 /* ---- Notes (/n/<slug>, docs/NOTES.md): WordPad, Windows 98 ----
    The window is WordPad's: Standard toolbar, Format bar, an inch ruler and a
-   white page with the text wrapped to the ruler (6 inches). The note reads as
+   centred white sheet with text wrapped to the ruler (7 inches). The note reads as
    a document typed with Word 97's Normal template: Times New Roman 12 pt, Arial
    headings, Word's hyperlink blue, highlighter yellow and plain grid tables.
-   One inch is 96 CSS pixels, as on a 98 screen; --wp-gutter is where the
-   ruler's 0 and the text both start. */
-.app-window[data-app="notes"] { --wp-inch: 96px; --wp-gutter: 12px; --wp-column: calc(var(--wp-inch) * 6); }
-.wordpad-page { background: #fff; }
+   Paper and text reflow in narrow windows; only the document's type scales. */
+.app-window[data-app="notes"] { --wp-inch: 96px; --wp-gutter: 48px; --wp-column: 672px; --wp-zoom: 1; }
+.app-window[data-app="notes"] > .window-inner { container-type: inline-size; }
+.wordpad-page { background: var(--shadow, #808080); padding: 0 28px; scrollbar-gutter: stable both-edges; }
 
 /* Toolbars: Standard (small icon buttons), Format, ruler, each on its own row. */
+.app-window[data-app="notes"] .toolbar > .wp-bars { flex: 1; min-width: 0; }
 .wp-bars { display: flex; flex-direction: column; gap: 2px; width: 100%; }
-.wp-standard { display: flex; align-items: center; gap: 0; }
+.wp-standard { display: flex; flex-wrap: wrap; align-items: center; gap: 0; }
 .wp-tool { min-width: 23px; width: 23px; height: 22px; padding: 0; }
-.wp-tool:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+.wp-standard :is(button, select):focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+.wp-reader { display: flex; align-items: center; gap: 3px; margin-left: auto; padding-left: 8px; }
+.wp-reader select { width: 66px; height: 22px; font: inherit; }
+.wp-text-step { min-width: 27px; height: 24px; padding: 0 4px; font: 14px "Times New Roman", serif; }
+.wp-reading { min-width: 0; height: 24px; padding: 0 8px; white-space: nowrap; }
+.wp-reading[aria-pressed="true"] { background: var(--dither); box-shadow: var(--thin-down); }
+.app-window[data-wp-reading="true"] :is(.wp-format, .wp-ruler),
+.app-window[data-wp-reading="true"] .wp-standard > :is(:disabled, .tool-sep) { display: none; }
 .wp-format { padding-top: 2px; box-shadow: inset 0 1px var(--shadow), inset 0 2px var(--hi); }
 .wp-format .tool-sep { align-self: stretch; height: 20px; }
 .fake-select.mid { min-width: 92px; }
@@ -145,11 +153,11 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 
 /* The ruler: grey margins, a white band the width of the text, eighth-inch
    ticks, longer half-inch ones, numbered inches, and the indent markers at
-   both ends. The band starts where the text does: --wp-gutter in from the
-   window's inner edge, as the page's text is. */
+   both ends. notes.ts aligns the band to the actual text after resizing,
+   including the scrollbar and the sheet's responsive margins. */
 .wp-ruler { position: relative; height: 17px; margin: 1px 0 1px; background: var(--face, #c0c0c0); box-shadow: inset 0 -1px var(--shadow); overflow: hidden; }
 .wp-ruler-text {
-  position: absolute; top: 2px; bottom: 3px; left: var(--wp-gutter); width: var(--wp-column);
+  position: absolute; top: 2px; bottom: 3px; left: max(var(--wp-gutter), calc((100% - var(--wp-column)) / 2)); width: min(var(--wp-column), calc(100% - var(--wp-gutter) * 2));
   background-color: #fff; box-shadow: inset 1px 1px var(--shadow), inset -1px -1px var(--hi);
   background-image:
     repeating-linear-gradient(90deg, transparent 0 calc(var(--wp-inch) / 2 - 1px), #000 calc(var(--wp-inch) / 2 - 1px) calc(var(--wp-inch) / 2)),
@@ -163,21 +171,21 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 .wp-indent-left { left: -4px; }
 .wp-indent-right { right: -5px; }
 
-/* The page: Word 97's Normal template, wrapped to the ruler. */
+/* A continuous sheet, rather than artificial page breaks in a web document. */
 .wordpad {
-  box-sizing: border-box; max-width: calc(var(--wp-column) + var(--wp-gutter) * 2); margin: 0; padding: 10px var(--wp-gutter) 48px;
-  font: 16px/1.35 "Times New Roman", Times, "SimSun", "Songti SC", serif; color: #000; background: #fff;
-  overflow-wrap: break-word;
+  box-sizing: border-box; max-width: calc(var(--wp-column) + var(--wp-gutter) * 2); min-height: calc(100% - 64px); margin: 28px auto 36px; padding: 40px var(--wp-gutter) 56px;
+  font: calc(16px * var(--wp-zoom))/1.65 "Times New Roman", Times, "SimSun", "Songti SC", serif; color: #000; background: #fff;
+  box-shadow: 0 0 0 1px #404040, 2px 2px 0 rgba(0, 0, 0, 0.25); overflow-wrap: anywhere;
 }
 .wordpad ::selection { background: #000080; color: #fff; }
 .wordpad p { margin: 0 0 1em; }
-.wordpad :is(h1, h2, h3) { font-family: Arial, Helvetica, "SimHei", "Heiti SC", sans-serif; font-weight: bold; line-height: 1.2; }
-.wordpad h1 { font-size: 21px; margin: 18px 0 9px; }
-.wordpad h2 { font-size: 19px; font-style: italic; margin: 16px 0 8px; }
-.wordpad h3 { font-size: 17px; margin: 16px 0 8px; }
-.wordpad :is(h4, h5, h6) { font: bold 16px/1.35 "Times New Roman", Times, "SimSun", serif; margin: 16px 0 4px; }
+.wordpad :is(h1, h2, h3) { font-family: Arial, Helvetica, "SimHei", "Heiti SC", sans-serif; font-weight: bold; line-height: 1.35; }
+.wordpad h1 { font-size: 1.625em; margin: 1.2em 0 0.65em; }
+.wordpad h2 { font-size: 1.25em; font-style: italic; margin: 1.6em 0 0.65em; }
+.wordpad h3 { font-size: 1.125em; margin: 1.4em 0 0.5em; }
+.wordpad :is(h4, h5, h6) { font: bold 1em/1.4 "Times New Roman", Times, "SimSun", serif; margin: 1.3em 0 0.4em; }
 /* The note's opening heading is Word's Title style: centred, a little apart. */
-.wordpad [data-note-body] > h1:first-child { margin: 6px 0 21px; text-align: center; }
+.wordpad [data-note-body] > h1:first-child { margin: 0 0 1.2em; text-align: center; }
 .wordpad a { color: #0000ff; text-decoration: underline; }
 .wordpad a:visited { color: #800080; }
 .wordpad a:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
@@ -193,9 +201,9 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 .wordpad hr { margin: 1em 0; }
 
 /* Code: Courier New, as WordPad would show it; blocks in a sunken text box. */
-.wordpad :is(code, kbd, samp) { font: 14px/1.35 "Courier New", Courier, monospace; }
+.wordpad :is(code, kbd, samp) { font: 0.875em/1.5 "Courier New", Courier, monospace; }
 .wordpad pre { margin: 0 0 1em; padding: 8px 10px; overflow-x: auto; white-space: pre; background: #fff; box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a; }
-.wordpad pre code { font-size: 13px; }
+.wordpad pre code { font-size: 0.8125em; }
 
 /* Tables: Word's plain grid, not 98.css's list view. */
 .wordpad table { display: block; max-width: 100%; overflow-x: auto; margin: 0 0 1em; border-collapse: collapse; white-space: normal; background: transparent; font: inherit; }
@@ -216,7 +224,7 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 .wordpad .callout > :last-child { margin-bottom: 0.8em; }
 
 /* Footnotes: Word's two-inch separator line, then the notes in 10 pt. */
-.wordpad .footnotes { margin-top: 2em; padding-top: 8px; font-size: 13px; background: linear-gradient(#000 0 0) 0 0 / calc(var(--wp-inch) * 2) 1px no-repeat; }
+.wordpad .footnotes { margin-top: 2em; padding-top: 8px; font-size: 0.8125em; background: linear-gradient(#000 0 0) 0 0 / calc(var(--wp-inch) * 2) 1px no-repeat; }
 .wordpad .footnotes ol { padding-left: 20px; }
 .wordpad .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .wordpad .data-footnote-backref { font-size: 0; text-decoration: none; }
@@ -275,12 +283,20 @@ html:not(.js) .welcome-desc + .welcome-desc { margin-top: 16px; padding-top: 12p
 .naming-status:empty { display: none; }
 @media (pointer: coarse) { .naming :is(input, textarea) { font-size: 16px; } }
 
-@media (max-width: 700px) {
-  .app-window[data-app="notes"] { --wp-gutter: 14px; }
+@container (max-width: 620px) {
+  .wordpad-page { padding: 0; background: #fff; scrollbar-gutter: auto; }
+  .wordpad { --wp-gutter: 20px; min-height: 100%; margin: 0 auto; padding-top: 24px; padding-bottom: 40px; box-shadow: none; }
   .wp-format, .wp-ruler { display: none; }
+  .wp-standard > :is(:disabled, .tool-sep) { display: none; }
+  .wp-reader > :is(.wp-reading, .tool-sep) { display: none; }
   .wordpad blockquote { margin-left: 24px; margin-right: 0; }
   .wordpad blockquote.callout { margin-left: 0; padding-left: 52px; }
   .wordpad .callout-icon { left: 10px; }
+}
+
+@media print {
+  .wordpad-page { padding: 0; background: #fff; scrollbar-gutter: auto; }
+  .wordpad { max-width: none; min-height: 0; margin: 0; padding: 0; box-shadow: none; font-size: 12pt; }
 }
 
 @media (max-width: 700px) {

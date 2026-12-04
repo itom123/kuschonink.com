@@ -5,15 +5,13 @@
 // Worker answers /n/shell with the 404 page). Notes are unlisted, so the shell
 // says noindex; the Worker takes that out for a note sent with `listed: true`.
 //
-// The window is WordPad as Windows 98 shipped it: its menus, the Standard
-// toolbar (only Print works on a published note, the rest is greyed out), the
-// Format bar, an inch ruler and a white page wrapped to the ruler. The note
-// reads as a document typed with Word 97's Normal template (styles: .wordpad
-// in apps.css).
+// WordPad's frame surrounds a responsive, centred sheet. Reader controls
+// change text size or hide the decorative format bar without scaling the UI.
 import Desktop from '../../layouts/Desktop.astro';
 import Window from '../../components/desktop/Window.astro';
 import { site } from '../../lib/content';
 import { attr } from '../../lib/i18n';
+import Bi from '../../components/Bi.astro';
 
 const TITLE = '__KUS_NOTE_TITLE__';
 const SLUG = '__KUS_NOTE_SLUG__';
@@ -31,8 +29,8 @@ const STANDARD: ([string, string, string, boolean] | null)[] = [
   null,
   ['tb-undo', 'Undo', '撤消', false],
 ];
-/** Inch numbers on the ruler (the text is six inches wide). */
-const INCHES = [1, 2, 3, 4, 5];
+/** Inch numbers on the ruler (seven inches at the sheet's full width). */
+const INCHES = [1, 2, 3, 4, 5, 6];
 ---
 <Desktop seo={seo} noindex path={`/n/${SLUG}`}>
   <Window
@@ -64,6 +62,17 @@ const INCHES = [1, 2, 3, 4, 5];
             ><span class={`ico ico16 ico-${t[0]}`} aria-hidden="true"></span></button>
           ),
         )}
+        <div class="wp-reader" role="group" {...attr('aria-label', { en: 'Reading options', zh: '阅读选项' })}>
+          <button type="button" class="tool wp-text-step" data-wp-step="-1" {...attr('title', { en: 'Smaller text', zh: '缩小文字' })} {...attr('aria-label', { en: 'Smaller text', zh: '缩小文字' })}>A−</button>
+          <select data-wp-zoom {...attr('aria-label', { en: 'Text size', zh: '文字大小' })}>
+            {[90, 100, 110, 125, 150].map((n) => <option value={n} selected={n === 100}>{n}%</option>)}
+          </select>
+          <button type="button" class="tool wp-text-step" data-wp-step="1" {...attr('title', { en: 'Larger text', zh: '放大文字' })} {...attr('aria-label', { en: 'Larger text', zh: '放大文字' })}>A+</button>
+          <span class="tool-sep" aria-hidden="true"></span>
+          <button type="button" class="tool wp-reading" data-wp-reading aria-pressed="false" {...attr('title', { en: 'Hide the format bar and ruler', zh: '隐藏格式栏和标尺' })}>
+            <Bi t={{ en: 'Reading mode', zh: '阅读模式' }} />
+          </button>
+        </div>
       </div>
       <div class="format-bar wp-format" aria-hidden="true">
         <span class="fake-select wide">Times New Roman</span>

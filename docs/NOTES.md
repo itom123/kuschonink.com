@@ -131,18 +131,36 @@ current plugin.
 - The page's title is the `title` property, else the file name. A note that
   starts with a level-1 heading gets no second one.
 
-样子（`src/styles/apps.css` 的 `.wordpad`）：Windows 98 写字板的窗口，正文是用 Word 97 默认模板打出来的文档。正文 Times New Roman 12 磅；标题 Arial 粗体（第二级另加斜体）；开头的一级标题居中，是 Word 的“标题”样式；链接是 Word 的蓝色，访问过变紫；高亮是荧光笔黄；表格是黑色细线网格；引用左右各缩进半英寸；代码是 Courier New；脚注上方有两英寸的分隔线。正文宽 6 英寸，和标尺对齐。工具栏只有“打印”可用（只打印这篇笔记），其余按钮和“插入”“格式”菜单都是灰的：网上的笔记只能读。
+样子（`src/styles/apps.css` 的 `.wordpad`）：保留 Windows 98 写字板的窗口，正文采用 Word 97 的字体与配色。正文默认 Times New Roman 12 磅，行距 1.65；标题 Arial 粗体（第二级另加斜体）；开头的一级标题居中；链接是 Word 的蓝色，访问过变紫；高亮是荧光笔黄；表格是黑色细线网格；引用左右各缩进半英寸；代码是 Courier New；脚注上方有两英寸的分隔线。
+
+大窗口中，白色纸张居中放在灰色工作区上，纸张最宽 768px，正文最宽 7 英寸（672px），标尺跟随实际正文边缘对齐。窗口内部宽度不超过 620px 时，自动收紧纸张边距，隐藏格式栏、标尺和不可用的工具按钮；按窗口宽度判断，所以缩小桌面窗口也有效。
+
+工具栏的 A−、百分比和 A+ 可将文字调为 90%、100%、110%、125% 或 150%，正文重新换行，标题栏和工具栏不放大。宽窗口中的“阅读模式”隐藏格式栏和标尺；窄窗口已经使用这个紧凑布局。调整时尽量保留当前阅读段落的位置。同一个窗口切换笔记时保留阅读设置，不写入浏览器存储。打印仍只输出当前笔记，使用默认 12 磅字体，不带灰色工作区、纸张阴影和界面。新建、打开、保存等编辑按钮和“插入”“格式”菜单仍不可用：网上的笔记只能读。
 
 The look (`.wordpad` in `src/styles/apps.css`): Windows 98 WordPad's window
-around a document typed with Word 97's Normal template. Body in Times New
-Roman 12 pt; headings in Arial bold (the second level also italic); an
+around a document with Word 97's fonts and colours. Body in Times New
+Roman 12 pt with 1.65 line spacing; headings in Arial bold (the second level also italic); an
 opening level-1 heading is centred, as Word's Title style; Word's hyperlink
 blue, purple once visited; highlighter yellow; plain black grid tables;
 quotations half an inch in from both sides; code in Courier New; footnotes
-under a two-inch rule. The text is six inches wide, matching the ruler. Only
-Print works on the toolbar (it prints just the note); the other buttons and
-the Insert and Format menus are greyed out, as a published note is read, not
-edited.
+under a two-inch rule.
+
+In a large window, a white sheet sits in the centre of a grey workspace.
+The sheet is at most 768px wide, with up to seven inches (672px) of text.
+The ruler follows the actual text margins. When the inside of the window
+is 620px wide or less, the margins shrink and the format bar, ruler and
+unavailable toolbar buttons disappear. This follows the window's width,
+including a small window on a large desktop.
+
+A−, the percentage selector and A+ set text size to 90%, 100%, 110%, 125%
+or 150%. Text reflows; the window frame and toolbar keep their size.
+Reading mode hides the format bar and ruler in wider windows. Compact
+windows already use that layout. Changing a setting keeps the current
+passage in view where possible. Settings carry over between notes in the
+same window, without writing to browser storage. Print uses the default
+12 pt text and only the current note, without the workspace, sheet shadow
+or interface. Editing buttons and the Insert and Format menus remain
+unavailable: a published note is read, not edited.
 
 ## 5. 谁能看到 Who can see a note
 
