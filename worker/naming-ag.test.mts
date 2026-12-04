@@ -70,7 +70,7 @@ test('input, same-origin and configuration errors consume no rate-limit or provi
 
 test('a per-request AG key can extract partial metadata without retaining it', async () => {
   const partial = { family: '', given: '', title: '山水', year: '' };
-  const res = await extractNaming(request({ citation: '《山水》', key: 'test-browser-key' }), {
+  const res = await extractNaming(request({ citation: '封面上写着《山水》。\n暂缺作者和年份。', key: 'test-browser-key' }), {
     allow: async () => true, model: 'configured-model', lookup: async () => null, fetch: async (_, init) => {
       assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer test-browser-key');
       assert.equal(JSON.parse(String(init?.body)).model, 'configured-model');
@@ -240,6 +240,67 @@ test('usage is optional and passes only validated provider counts through to the
 });
 
 const libraryHit = { ...parts, source: 'Open Library', sourceUrl: 'https://openlibrary.org/books/OL123M' };
+
+test('bare titles use catalogue search without a model, including an unsuccessful search with a configured key', async () => {
+  for (const [paste, title] of [
+    [parts.title, parts.title], ['Book title: “Distant Rivers”', 'Distant Rivers'], ['Quiet tides', 'Quiet tides'],
+    ['THE LAST FIELD', 'THE LAST FIELD'], ['Belvedere', 'Belvedere'], ['《谷雨》', '谷雨'],
+    ['Mrs. Hill', 'Mrs. Hill'], ['Art / Life', 'Art / Life'], ['The J. Q. Papers', 'The J. Q. Papers'],
+    ['『雪の音』', '雪の音'], ['하얀 숲', '하얀 숲'], ['기록：\r\n서쪽의 강', '기록： 서쪽의 강'],
+  ]) {
+    for (const matched of [true, false]) {
+      let searches = 0, models = 0;
+      const res = await extractNaming(request({ citation: paste }), {
+        ...deps(), siteKey: matched ? undefined : 'test-site-credential',
+        lookup: async (_, hints) => {
+          searches++;
+          assert.deepEqual(hints, { family: '', given: '', title, year: '' });
+          return matched ? { ...libraryHit, title } : null;
+        }, fetch: async () => { models++; return reply(parts); },
+      });
+      assert.equal(res.status, matched ? 200 : 422);
+      assert.deepEqual(await res.json(), matched ? { ...libraryHit, title } : { error: 'unmatched-title', modelUsed: false });
+      assert.deepEqual([searches, models], [1, 0]);
+    }
+  }
+});
+
+test('adding a labelled credit below a raw title refines the free lookup', async () => {
+  for (const matched of [true, false]) {
+    let models = 0, searches = 0;
+    const res = await extractNaming(request({ citation: parts.title + '\r\nAuthor: Alex Rowan' }), {
+      ...deps(), lookup: async (_, hints) => {
+        searches++;
+        assert.deepEqual(hints, { ...parts, year: '' });
+        return matched ? libraryHit : null;
+      }, fetch: async () => { models++; return reply(parts); },
+    });
+    assert.deepEqual(await res.json(), matched ? libraryHit : { error: 'missing-details', missing: ['year'], modelUsed: false });
+    assert.deepEqual([searches, models], [1, 0]);
+  }
+});
+
+test('a temporary catalogue failure lets the owner retry a title without using AG', async () => {
+  let models = 0;
+  const res = await extractNaming(request({ citation: parts.title }), {
+    ...deps(), lookup: async () => { throw Error('Temporary failure'); },
+    fetch: async () => { models++; return reply(parts); },
+  });
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { error: 'catalogue-unavailable', modelUsed: false });
+  assert.equal(models, 0);
+});
+
+test('a private link, email, or paragraph does not become a guessed title for a public catalogue', async () => {
+  for (const text of ['Notes https://example.test/shelf?private=1', 'Contact owner@example.test for a copy',
+    'C:\\Documents\\Private\\reading.pdf', 'My notes about this book. The cover says it concerns ink.',
+    'These are private annotations about the appearance of the cover '.repeat(5)]) {
+    let searches = 0;
+    await extractNaming(request({ citation: text }), { ...deps(), lookup: async () => { searches++; return null; },
+      fetch: async () => reply({ family: '', given: '', title: '', year: '' }) });
+    assert.equal(searches, 0);
+  }
+});
 
 test('identifier-only and labelled partial book records can resolve without an AG key or call', async () => {
   for (const text of ['ISBN-13: 9780000000002', 'https://doi.org/10.1234/sample.record', 'Book title: An Example: Studies in Ink\nEditor: Alex Rowan', 'An Example: Studies in Ink -- Alex Rowan', 'Title: An Example: Studies in Ink\nYear: 2001']) {

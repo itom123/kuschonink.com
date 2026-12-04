@@ -8,7 +8,7 @@ export const NAMING_FORM = `
   <label>${words('Paste book details', '粘贴图书信息')}
     <textarea name="citation" rows="4" autocomplete="off" spellcheck="false"></textarea>
   </label>
-  <small>${words('Missing details are checked against book catalogues. AG can help read the record.', '缺少的信息会通过图书目录查找，必要时由 AG 协助识别。')}</small>
+  <small>${words('A title alone uses a free catalogue search. AG can help with mixed book details.', '只粘贴书名会免费查询书目。格式混杂的图书信息可由 AG 协助识别。')}</small>
   <details data-key-details hidden>
     <summary>${words('AG key for this tab', '本标签页的 AG 密钥')}</summary>
     <label>${words('Personal AG key', '个人 AG 密钥')}<input name="ag-key" type="password" autocomplete="off" spellcheck="false"></label>

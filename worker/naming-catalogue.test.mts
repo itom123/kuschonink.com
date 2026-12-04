@@ -56,7 +56,60 @@ test('two different matching works require disambiguation and a failed catalogue
   assert.equal(await lookupReference(part.title, part, async () => { calls++; return Response.json({ docs: works }); }), null);
   assert.equal(calls, 1);
   assert.equal(await lookupReference('unknown', empty, expectNoFetch), null);
-  assert.equal(await lookupReference(isbn, empty, async () => new Response(null, { status: 503 })), null);
+  await assert.rejects(lookupReference(isbn, empty, async () => new Response(null, { status: 503 })), /Catalogue unavailable/);
+});
+
+test('an unavailable primary catalogue can recover through an alternative or report a retryable failure', async () => {
+  const part = { ...empty, title: 'Ink and Time' };
+  const titleRecord = { DOI: '10.1234/test', title: [part.title], author: [{ family: 'Lane', given: 'Mira' }], published: { 'date-parts': [[2011]] } };
+  for (const upstreamStatus of [429, 503]) {
+    const lookup = (items: unknown[]) => lookupReference(part.title, part, async input => {
+      if (new URL(String(input)).origin === 'https://openlibrary.org') return new Response(null, { status: upstreamStatus });
+      return Response.json({ message: { 'total-results': items.length, items } });
+    });
+    assert.equal((await lookup([titleRecord]))?.source, 'Crossref');
+    await assert.rejects(lookup([]), /Catalogue unavailable/);
+  }
+  const extended = 'Fieldnotes from a Harbour';
+  const full = { ...part, title: part.title + ': ' + extended };
+  const fuzzy = async (input: RequestInfo | URL) => new URL(String(input)).origin === 'https://openlibrary.org'
+    ? new Response(null, { status: 503 })
+    : Response.json({ message: { 'total-results': 5000, items: [{ ...titleRecord, subtitle: [extended] }] } });
+  assert.equal((await lookupReference(full.title, full, fuzzy))?.source, 'Crossref');
+  await assert.rejects(lookupReference(part.title, part, fuzzy), /Catalogue unavailable/);
+});
+
+test('a full title finds a subtitle indexed on an edition and rejects unrelated results sharing its main title', async () => {
+  const title = 'Glass Streets: An Editor’s Life';
+  const part = { ...empty, title };
+  const exact = { ...work, title: 'Glass Streets', editions: { docs: [{ title: 'Glass Streets', subtitle: "An Editor's Life" }] } };
+  const partial = { ...work, key: '/works/OL999W', title: 'Glass Streets', author_name: ['Ana Sun'] };
+  let calls = 0;
+  const entry = await lookupReference(title, part, async input => {
+    calls++;
+    const url = new URL(String(input));
+    assert.equal(url.origin, 'https://openlibrary.org');
+    assert.equal(url.searchParams.get('q'), '"Glass Streets: An Editor\'s Life"');
+    assert.equal(url.searchParams.has('title'), false);
+    return Response.json({ numFound: 2, docs: [partial, exact] });
+  });
+  assert.equal(calls, 1);
+  assert.equal(entry?.family, 'Lane');
+  assert.equal(entry?.year, '2009');
+  const wrongSubtitle = { ...work, title: 'Glass Streets', subtitle: 'A Different Life' };
+  assert.equal(await lookupReference(title, part, async () => Response.json({ docs: [wrongSubtitle, partial] })), null);
+});
+
+test('short titles can identify a work; an incomplete search page or a second work without a byline prevents attribution', async () => {
+  for (const title of ['Flint', '灯影']) {
+    const part = { ...empty, title };
+    const book = { ...work, title };
+    const lookup = (page: object) => lookupReference(title, part, async () => Response.json(page));
+    assert.equal((await lookup({ numFound: 1, docs: [book] }))?.family, 'Lane');
+    assert.equal(await lookup({ numFound: 48, docs: [book] }), null);
+    assert.equal(await lookup({ numFoundExact: false, docs: [book] }), null);
+    assert.equal(await lookup({ docs: [book, { ...book, key: '/works/OL444W', author_name: [] }] }), null);
+  }
 });
 
 test('verified DOI can fill missing data with original-script author fields', async () => {

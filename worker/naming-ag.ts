@@ -214,6 +214,40 @@ const missing = (value: NamingFields) => (['family', 'title', 'year'] as const).
 const missingResponse = (value: NamingFields, extra: Record<string, unknown> = {}) =>
   Response.json({ error: 'missing-details', missing: missing(value), ...extra }, { status: 422, headers });
 
+const titleLabel = /^(?:title|book title|书名|書名|标题|標題|タイトル|서명|제목)\s*[:：]\s*/iu;
+const address = /(?:\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)|[\\@]|(?:^|\s)\/\S|\b[\w-]+\.[a-z]{2,63}(?=[/:?#.\s]|$))/iu;
+
+/** A title with no other metadata is a catalogue query. AG cannot extract an absent credit or date. */
+function standaloneTitle(raw: string): string {
+  if (raw.length > 320 || address.test(raw) || /[\t|=]|\s--+\s/u.test(raw)) return '';
+  let text = raw.replace(titleLabel, '').trim();
+  // A break just after the main title's colon is common when copying a book cover.
+  text = text.replace(/([:：])[^\S\n]*\r?\n[ \t]*/gu, '$1 ');
+  if (/[\r\n]/u.test(text) || !/[\p{L}\p{N}]/u.test(text) || text.split(/\s+/u).length > 30) return '';
+  const outer = /^(?:“(.+)”|"(.+)"|‘(.+)’|'(.+)')$/u.exec(text);
+  if (outer) text = outer.slice(1).find(Boolean)!;
+  const wrapped = titleText(text);
+  if (wrapped !== text) return wrapped;
+  // Keep bylines, publisher labels, prose and citation sentences available for extraction.
+  const sentences = text.replace(/\b(?:mrs?|ms|dr|prof|st|jr|sr|vs)\.(?=\s)/giu, '')
+    .replace(/(?<!\p{L})(?:\p{Lu}\.)+(?=\s)/gu, '');
+  if (/[。！？!?]\s*\S|[.;]\s+\S|\b(?:author|editor|isbn|doi|published|publisher|edition|translator)\s*[:：]|(?:作者|编者|編者|著者|저자|출판사|出版社)\s*[:：]/iu.test(sentences)) return '';
+  if (/\s(?:[Bb]y|[Pp]ar|[Vv]on|[Pp]or)\s+(?:\p{Lu}[\p{L}.'’-]*\s+)+\p{Lu}/u.test(text)) return '';
+  if (/(?:[,，;；(（]\s*|\s+[-—–]\s*)[12]\d{3}(?!\d)|\S\s*[《『「〈].+[》』」〉]|[》』」〉]\s*[^:：\s]/u.test(text)) return '';
+  if (/^(?:please\b|could you\b|i have a (?:cover|copy)\b)|\b(?:this (?:book|record) (?:is|was)|the (?:cover|jacket) (?:says|reads|credits))\b/iu.test(text)) return '';
+  return text.replace(/\.$/u, '').trim();
+}
+
+function titleQuery(raw: string): NamingFields | null {
+  const title = standaloneTitle(raw);
+  if (title) return { ...emptyFields(), title };
+  // The owner may add an author on the next line after an unsuccessful title search.
+  const lines = raw.split(/\r?\n/u);
+  if (lines.length !== 2 || !/^\s*(?:authors?|editors?|作者|编者|編者|著者|저자|편자)\s*[:：]/iu.test(lines[1])) return null;
+  const first = standaloneTitle(lines[0]);
+  return first ? parseCatalogueFields('Title: ' + first + '\n' + lines[1]) : null;
+}
+
 function knownFields(raw: string): NamingFields {
   const record = parseCatalogueFields(raw);
   if (record) return record;
@@ -245,7 +279,8 @@ export async function extractNaming(req: Request, opts: Options): Promise<Respon
   if (key && !/^[!-~]{8,512}$/.test(key)) return fail(400, 'invalid-key');
   if (key && raw.includes(key)) return fail(400, 'invalid-input');
   const identifier = referenceIsbn(raw) ?? referenceDoi(raw);
-  const prefill = (identifier && parsePastedReference(raw)) || knownFields(raw);
+  const titleFields = identifier ? null : titleQuery(raw);
+  const prefill = titleFields ?? ((identifier && parsePastedReference(raw)) || knownFields(raw));
   const citation = modelExcerpt(compactReference(raw));
   const directLookup = !!identifier || (!!prefill.title && (!prefill.family || !prefill.year));
   if (!missing(prefill).length) return Response.json({ ...prefill, modelUsed: false }, { headers });
@@ -253,13 +288,15 @@ export async function extractNaming(req: Request, opts: Options): Promise<Respon
   if (!directLookup && !key) return fail(503, 'key-required');
 
   const lookedUp = new Set<string>();
+  let catalogueUnavailable = false;
   const catalogue = async (partial: NamingFields) => {
     const query = identifier ?? JSON.stringify([partial.title, partial.family, partial.given]);
-    if ((!identifier && !partial.title) || lookedUp.has(query)) return null;
+    if ((!identifier && (!partial.title || address.test(partial.title) || address.test(partial.family))) || lookedUp.has(query)) return null;
     lookedUp.add(query);
     try {
       return await (opts.lookup ?? lookupReference)(raw, partial, opts.catalogueFetch ?? opts.fetch);
     } catch {
+      catalogueUnavailable = true;
       return null;
     }
   };
@@ -270,6 +307,11 @@ export async function extractNaming(req: Request, opts: Options): Promise<Respon
     if (directLookup) {
       const found = await catalogue(prefill);
       if (found) return Response.json(found, { headers });
+      if (titleFields) {
+        if (catalogueUnavailable) return Response.json({ error: 'catalogue-unavailable', modelUsed: false }, { status: 503, headers });
+        if (titleFields.family) return missingResponse(titleFields, { modelUsed: false });
+        return Response.json({ error: 'unmatched-title', modelUsed: false }, { status: 422, headers });
+      }
       // A model cannot extract bibliographic facts from a bare identifier.
       const remainder = identifier ? citation.replace(new RegExp(escapePattern(identifier), 'iu'), '').replace(/https?:\/\/doi\.org\/|\bdoi\b|isbn|[xX]\b/gi, '') : citation;
       if (!/[\p{L}]/u.test(remainder)) return missingResponse(prefill);
