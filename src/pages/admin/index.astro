@@ -22,12 +22,7 @@ const seo = { ...seoTitle(AW.program, site.name), description: `${site.name}: ad
       </div>
 
       <div class="folder-page adm-folder" data-adm-folder>
-        <a class="adm-glaud-shortcut" href="/admin/glaud" data-admin-glaud-shortcut>
-          <span class="ico ico-keys" aria-hidden="true"></span>
-          <span><strong>Glaud</strong><br /><Bi t={{ en: 'Access requests and members', zh: '使用申请与成员管理' }} /></span>
-        </a>
         <ul class="adm-icons" {...attr('aria-label', AW.folder)}>
-          <li><a class="icon" href="/admin/glaud"><span class="ico ico-keys" aria-hidden="true"></span><span class="icon-label"><Bi t={{ en: 'Glaud access requests', zh: 'Glaud 使用申请' }} /></span></a></li>
           <li><a class="icon" href="/admin/suggestions" {...attr('title', AW.queueTip)}><span class="ico ico-folder-open" aria-hidden="true"></span><span class="icon-label"><Bi t={AW.queue} /></span></a></li>
           <li><a class="icon" href="/admin/suggestions?view=log" {...attr('title', AW.logTip)}><span class="ico ico-documents" aria-hidden="true"></span><span class="icon-label"><Bi t={AW.log} /></span></a></li>
           <li><a class="icon" href="/admin/edit" {...attr('title', AW.siteFilesTip)}><span class="ico ico-document" aria-hidden="true"></span><span class="icon-label"><Bi t={AW.siteFiles} /></span></a></li>

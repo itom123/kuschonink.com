@@ -1,7 +1,7 @@
 // The programs of Xiangyin 98 and which URLs open in which program.
 // No Astro imports: this file is also bundled into the browser (the shell).
 
-export type AppId = 'welcome' | 'explorer' | 'about' | 'contact' | 'paint' | 'house' | 'help' | 'guide' | 'kino' | 'notes' | 'admin' | 'glaud' | 'error';
+export type AppId = 'welcome' | 'explorer' | 'about' | 'contact' | 'paint' | 'house' | 'help' | 'guide' | 'kino' | 'notes' | 'admin' | 'error';
 
 export interface AppInfo {
   /** Program name, shown in tooltips and Properties. */
@@ -26,7 +26,6 @@ export const APPS: Record<AppId, AppInfo> = {
   guide: { name: 'Field Guide', icon: 'guide', w: 1100, h: 760, max: true },
   kino: { name: 'Kino', icon: 'kino', w: 880, h: 700 },
   notes: { name: 'WordPad', icon: 'document', w: 760, h: 680 },
-  glaud: { name: 'Glaud', icon: 'document', w: 860, h: 720 },
   admin: { name: 'Administration', icon: 'keys', w: 980, h: 680 },
   error: { name: 'Error', icon: 'error', w: 460, h: 300 },
 };
@@ -50,7 +49,6 @@ export function appFor(path: string): AppId {
   if (p === '/guides' || p.startsWith('/guides/')) return 'guide';
   if (p === '/kino' || p.startsWith('/kino/')) return 'kino';
   if (p.startsWith('/n/')) return 'notes';
-  if (p === '/glaud') return 'glaud';
   if (p === '/admin' || p.startsWith('/admin/')) return 'admin';
   return 'error';
 }
