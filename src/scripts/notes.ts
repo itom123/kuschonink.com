@@ -1,5 +1,5 @@
 // Notes (/n/<slug>, docs/NOTES.md): what WordPad does in the reader's browser.
-// - its own menus (Insert and Format, greyed out) and the Print button;
+// - its own menus, Print, text size, reading mode and an aligned ruler;
 // - Obsidian's foldable callouts ([!tip]- folded, [!tip]+ open), with the
 //   tree-view +/- box of Windows 98;
 // - Mermaid diagrams, drawn as a Word 97 drawing would be (black lines on
@@ -31,6 +31,81 @@ const OWN: Record<string, MenuSpec[]> = {
   ],
 };
 
+const ZOOM = [90, 100, 110, 125, 150];
+const readers = new WeakMap<HTMLElement, () => void>();
+
+/** Reading preferences last for this window; nothing is written to storage. */
+function reader(win: HTMLElement, article: HTMLElement): void {
+  readers.get(win)?.();
+  const body = article.closest<HTMLElement>('[data-window-body]')!;
+  const ruler = win.querySelector<HTMLElement>('.wp-ruler');
+  const band = ruler?.querySelector<HTMLElement>('.wp-ruler-text');
+  const zoom = win.querySelector<HTMLSelectElement>('[data-wp-zoom]');
+  const reading = win.querySelector<HTMLButtonElement>('[data-wp-reading]');
+  const abort = new AbortController();
+  const { signal } = abort;
+
+  const align = () => {
+    if (!ruler || !band || !ruler.getClientRects().length || !article.isConnected) return;
+    const rect = article.getBoundingClientRect();
+    const style = getComputedStyle(article);
+    const left = parseFloat(style.paddingLeft);
+    const width = rect.width - left - parseFloat(style.paddingRight);
+    band.style.left = `${rect.left + left - ruler.getBoundingClientRect().left}px`;
+    band.style.width = `${width}px`;
+    band.style.setProperty('--wp-inch', `${width / 7}px`);
+  };
+  const sync = () => {
+    const value = Number(win.dataset.wpZoom);
+    const size = ZOOM.includes(value) ? value : 100;
+    win.dataset.wpZoom = String(size);
+    win.style.setProperty('--wp-zoom', String(size / 100));
+    if (zoom) zoom.value = String(size);
+    reading?.setAttribute('aria-pressed', String(win.dataset.wpReading === 'true'));
+    for (const button of win.querySelectorAll<HTMLButtonElement>('[data-wp-step]')) {
+      button.disabled = Number(button.dataset.wpStep) < 0 ? size === ZOOM[0] : size === ZOOM.at(-1);
+    }
+    align();
+  };
+  // Keep the current paragraph in place as the text reflows.
+  const change = (update: () => void) => {
+    const top = body.getBoundingClientRect().top + body.clientTop;
+    const anchor = [...article.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6, p, li, pre, table, figure')]
+      .find((el) => el.getClientRects().length && el.getBoundingClientRect().bottom > top);
+    const before = anchor?.getBoundingClientRect().top ?? 0;
+    const scrolled = body.scrollTop > 0;
+    update();
+    sync();
+    if (scrolled && anchor) body.scrollTop += anchor.getBoundingClientRect().top - before;
+  };
+  win.addEventListener('click', (e) => {
+    const button = (e.target as Element).closest<HTMLButtonElement>('button');
+    if (!button || button.disabled) return;
+    if (button.dataset.cmd === 'notes-print') window.print();
+    else if (button.hasAttribute('data-wp-reading')) {
+      change(() => { win.dataset.wpReading = String(win.dataset.wpReading !== 'true'); });
+    } else if (button.hasAttribute('data-wp-step')) {
+      const index = ZOOM.indexOf(Number(win.dataset.wpZoom)) + Number(button.dataset.wpStep);
+      if (ZOOM[index] != null) change(() => { win.dataset.wpZoom = String(ZOOM[index]); });
+    }
+  }, { signal });
+  zoom?.addEventListener('change', () => change(() => { win.dataset.wpZoom = zoom.value; }), { signal });
+  const observer = new ResizeObserver(align);
+  observer.observe(body);
+  observer.observe(article);
+  win.addEventListener('desktop:resize', align, { signal });
+  win.addEventListener('animationend', align, { signal });
+  const cleanup = () => {
+    abort.abort();
+    observer.disconnect();
+    readers.delete(win);
+  };
+  win.addEventListener('desktop:close', cleanup, { once: true, signal });
+  win.addEventListener('desktop:content', () => { if (!article.isConnected) cleanup(); }, { signal });
+  readers.set(win, cleanup);
+  sync();
+}
+
 export function initNotes(): void {
   for (const article of document.querySelectorAll<HTMLElement>('article.wordpad:not([data-ready])')) {
     article.dataset.ready = '';
@@ -40,13 +115,7 @@ export function initNotes(): void {
       // The provider stays with the window until the next page sets its own,
       // so it answers only while this note is on screen.
       shell?.menus?.(win, (name) => (article.isConnected ? (OWN[name] ?? null) : null));
-      if (win.dataset.notesPrint == null) {
-        win.dataset.notesPrint = '';
-        win.addEventListener('click', (e) => {
-          const b = (e.target as Element).closest('[data-cmd="notes-print"]');
-          if (b && win.querySelector('article.wordpad')) window.print();
-        });
-      }
+      reader(win, article);
     }
     const naming = article.querySelector<HTMLElement>('[data-naming-tool]');
     if (naming) initNaming(naming);
